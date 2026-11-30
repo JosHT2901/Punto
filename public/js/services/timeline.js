@@ -1,5 +1,6 @@
 const TimelineUI = (() => {
-    
+    const observersPorContenedor = new WeakMap();
+
     const inyectarEstilos = () => {
         if (document.getElementById('timeline-styles')) return;
         const style = document.createElement('style');
@@ -109,11 +110,40 @@ const TimelineUI = (() => {
         document.head.appendChild(style);
     };
 
+    const resolverIdPaso = (pasos, pasoEntrada) => {
+        if (!Array.isArray(pasos) || !pasos.length) return pasoEntrada;
+
+        if (pasoEntrada !== undefined && pasoEntrada !== null && pasoEntrada !== '') {
+            const matchId = pasos.find(p => String(p.id) === String(pasoEntrada));
+            if (matchId) return matchId.id;
+
+            const numPaso = Number(pasoEntrada);
+            if (Number.isInteger(numPaso)) {
+                const matchPropPaso = pasos.find(p => Number(p.paso) === numPaso);
+                if (matchPropPaso) return matchPropPaso.id;
+
+                if (numPaso >= 1 && numPaso <= pasos.length) {
+                    return pasos[numPaso - 1].id;
+                }
+            }
+        }
+
+        return pasos[0].id;
+    };
+
     return {
         Renderizar: (selector, pasos, pasoActualId) => {
             inyectarEstilos();
-            const contenedor = document.querySelector(selector);
-            if (!contenedor) return;
+            const contenedor = typeof selector === 'string' ? document.querySelector(selector) : selector;
+            if (!contenedor || !Array.isArray(pasos) || !pasos.length) return;
+
+            const observerAnterior = observersPorContenedor.get(contenedor);
+            if (observerAnterior) {
+                observerAnterior.disconnect();
+                observersPorContenedor.delete(contenedor);
+            }
+
+            const idResuelto = resolverIdPaso(pasos, pasoActualId);
 
             contenedor.innerHTML = '';
             const wrapper = document.createElement('div');
@@ -123,23 +153,22 @@ const TimelineUI = (() => {
             tlContainer.className = 'tl-container';
 
             let nodoActivoElement = null;
-            const indiceActivo = pasos.findIndex(p => p.id === pasoActualId);
+            const indiceActivo = pasos.findIndex(p => p.id === idResuelto);
 
             pasos.forEach((paso, index) => {
                 const node = document.createElement('div');
-                const esActivo = paso.id === pasoActualId;
+                const esActivo = paso.id === idResuelto;
                 const esCompletado = indiceActivo !== -1 && index < indiceActivo;
 
                 node.className = `tl-node ${esActivo ? 'active' : ''} ${esCompletado ? 'done' : ''}`;
                 
                 if (esActivo) nodoActivoElement = node;
 
+                const numeroVisible = paso.paso ?? (index + 1);
                 node.innerHTML = `
-                    <div class="tl-circle">${esCompletado ? '✓' : index + 1}</div>
+                    <div class="tl-circle">${esCompletado ? '✓' : numeroVisible}</div>
                     <span class="tl-label">${paso.label}</span>
                 `;
-
-                // Se eliminó el event listener de clic para que ya no sea interactivo
 
                 tlContainer.appendChild(node);
             });
@@ -157,13 +186,22 @@ const TimelineUI = (() => {
             centrarPaso();
             const resizeObserver = new ResizeObserver(centrarPaso);
             resizeObserver.observe(wrapper);
+            observersPorContenedor.set(contenedor, resizeObserver);
         }
     };
 })();
+
+window.TimelineUI = TimelineUI;
 
 // --- Configuración de pasos ---
 
 // Función única para actualizar y centrar el indicador del paso actual en el timeline
 function ActualizarTimelineActivo(idPasodestino) {
-    TimelineUI.Renderizar('#contenedor-timeline', listaDePasosWizard, idPasodestino);
+    const pasos = Array.isArray(window.listaDePasosWizard)
+        ? window.listaDePasosWizard
+        : (typeof listaDePasosWizard !== 'undefined' ? listaDePasosWizard : []);
+
+    TimelineUI.Renderizar('#contenedor-timeline', pasos, idPasodestino);
 }
+
+window.ActualizarTimelineActivo = ActualizarTimelineActivo;

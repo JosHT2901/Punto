@@ -1,6 +1,52 @@
 <?php
 // 1. Definimos el título de la pestaña
-$tituloPage = "Gestión de productos, costos y precios";
+$tituloPage = "Borradores de productos";
+require_once dirname(__DIR__, 3) . '/src/config/bootstrap.php';
+
+if (session_status() === PHP_SESSION_NONE) {
+    session_start();
+}
+
+/**
+ * Redirige a la vista de nuevo producto si el usuario no tiene borradores activos.
+ */
+function Redirigir_Si_No_Hay_Borradores(int $usuarioId, string $urlNuevoProducto = 'nuevo.producto.php'): bool
+{
+    if ($usuarioId <= 0 || !function_exists('Consultar_PDO')) {
+        return false;
+    }
+
+    try {
+        $filas = Consultar_PDO(
+            "SELECT COUNT(*) AS total
+             FROM producto_borradores
+             WHERE usuario_id = ?
+               AND estado = 'activo'
+               AND (fecha_expiracion IS NULL OR fecha_expiracion > NOW())",
+            [$usuarioId]
+        );
+
+        $totalBorradores = (int) ($filas[0]['total'] ?? 0);
+        if ($totalBorradores === 0) {
+            if (!headers_sent()) {
+                header("Location: {$urlNuevoProducto}");
+                exit;
+            }
+            echo "<script>window.location.replace(" . json_encode($urlNuevoProducto) . ");</script>";
+            exit;
+        }
+    } catch (Throwable $e) {
+        error_log("Error al verificar borradores del usuario {$usuarioId}: " . $e->getMessage());
+    }
+
+    return false;
+}
+
+$usuarioId = (int) ($_SESSION['usuario']['id'] ?? 0);
+
+if ($usuarioId > 0) {
+    Redirigir_Si_No_Hay_Borradores($usuarioId, 'nuevo.producto.php');
+}
 
 // 2. Activamos el búfer para capturar todo el HTML que escribamos abajo
 ob_start();
@@ -36,13 +82,13 @@ ob_start();
         </div>
     </div>
     <!-- Pie de página adaptable -->
-    <div class="w-p-100 bg-gray-300 rounded-8 p-2 flex items-center justify-between flex-wrap gap-2">
+    <div class="w-p-100 bg-gray-300 rounded-8 p-2 flex items-center justify-between flex-wrap gap-2" id="borradores-pie-pagina">
         <div class="flex-1 flex justify-start items-center fw-600 text-left min-w-180 p-2">
             <span class="fs-3 fs-sm-3">o también puedes crear un nuevo borrador</span>
         </div>
         <div class="w-p-100 w-sm-auto flex justify-end">
             <a class="h-40 min-w-100 px-3 flex justify-center justify-sm-start items-center rounded-md btn btn-primary
-            fw-600 w-p-100 w-sm-auto" href="nuevo.producto.php">
+            fw-600 w-p-100 w-sm-auto" id="boton-nuevo-borrador">
                 <i class="vf-ic_fluent_add_24_filled fs-5 w-20 h-20"></i>
                 <span class="fs-3">Crear nuevo</span>
             </a>
@@ -51,9 +97,11 @@ ob_start();
 </div>
 
 <?php
-$contenido_protegido = ob_get_clean();
+$mostrarBotonGuardar=false;
+$textoBotonAtras='Productos';
+$contenido_componente = ob_get_clean();
 
-include_once __DIR__ . '/../layouts/protegido.php';
+include_once __DIR__ . '/../layouts/protegido.boton.guardar.php';
 ?>
 <script src="../../../public/js/ajax/pages/borradores.productos.js"></script>
 <script src="../../../public/js/components/pages/views/borradores.productos.js" defer></script>

@@ -94,7 +94,6 @@ $(document).ready(async function () {
             claseActiva: 'seleccionada',
             checkAllId:'check-item-all',
             onChange: (seleccionadas, estado, idModificado) => {
-                console.log(sele)
                 const cantidad = seleccionadas.size;
                 const textoPlural = `${cantidad} marca${cantidad !== 1 ? 's' : ''}`;
 
@@ -115,56 +114,71 @@ $(document).ready(async function () {
 
         // Configurar el evento del botón de eliminar una sola vez (fuera o controlado)
         // --- ELIMINAR TARJETAS SELECCIONADAS ---
-        $(document).off('click', '#gestionar-marcas-btn-eliminar-seleccionadas').on('click', '#gestionar-marcas-btn-eliminar-seleccionadas', function (e) {
+        $(document)
+        .off('click', '#gestionar-marcas-btn-eliminar-seleccionadas')
+        .on('click', '#gestionar-marcas-btn-eliminar-seleccionadas', function (e) {
             e.preventDefault();
-
-            // Buscamos todas las tarjetas seleccionadas
-            const $tarjetasSeleccionadas = $contenedor.find('.tarjeta-marca-item.marca-seleccionada');
-
-            if ($tarjetasSeleccionadas.length === 0) {
+    
+            const $btn = $(this);
+            if ($btn.data('eliminando')) return; // evita doble clic mientras anima
+    
+            if (typeof MarcasSelectionController === 'undefined') {
+                console.warn('MarcasSelectionController no está definido.');
+                return;
+            }
+    
+            // 1) IDs seleccionados (siempre como string, igual que en el controlador)
+            const ids = new Set(MarcasSelectionController.getSeleccionados().map(String));
+            if (ids.size === 0) {
                 return MostrarAlerta("Selecciona al menos una tarjeta para eliminar.", 220, true);
             }
-
-            // Iteramos cada tarjeta seleccionada para aplicar la misma lógica de limpieza individual
-            $tarjetasSeleccionadas.each(function () {
-                const $tarjeta = $(this);
-                const $checkbox = $tarjeta.find('.check-item');
-                const idTarjeta = $checkbox.data('id');
-
-                // Si estaba seleccionada, forzamos su desmarque para actualizar contadores
-                if (idTarjeta && typeof MarcasSelectionController !== 'undefined') {
-                    if ($checkbox.is(':checked')) {
-                        $checkbox.prop('checked', false).trigger('change');
+    
+            // 2) Busca en el DOM las tarjetas de esos IDs (se puede volver a llamar en cualquier momento)
+            const buscarSeleccionadas = () =>
+                $contenedor.find('.tarjeta-marca-item').filter(function () {
+                    const check = this.querySelector('.check-item');
+                    return check && ids.has(String(check.dataset.id));
+                });
+    
+            const $tarjetas = buscarSeleccionadas();
+            if ($tarjetas.length === 0) {
+                return MostrarAlerta("No se encontraron las tarjetas seleccionadas.", 220, true);
+            }
+    
+            $btn.data('eliminando', true);
+            $("#contenedor-marcas-acciones").hide();
+    
+            // 3) Todas se animan juntas y se actúa UNA sola vez al terminar
+            $tarjetas.fadeOut(200).promise().done(function () {
+                // Se vuelve a consultar por si el onChange re-renderizó la lista durante la animación
+                const $aEliminar = buscarSeleccionadas();
+                const eliminadas = $aEliminar.length;
+                $aEliminar.remove();
+    
+                // Vacía el Set del controlador, desmarca el check-all y notifica al onChange una sola vez
+                MarcasSelectionController.limpiar();
+    
+                // Contadores
+                if (typeof window.total_marcas_activas !== 'undefined') {
+                    window.total_marcas_activas = Math.max(0, window.total_marcas_activas - eliminadas);
+                }
+                const totalRestante = (typeof window.total_marcas_activas !== 'undefined')
+                    ? window.total_marcas_activas
+                    : $contenedor.find('.tarjeta-marca-item').length;
+    
+                $("#contador-marcas-masivas").text(`${totalRestante} marca${totalRestante !== 1 ? 's' : ''}`);
+    
+                // Estado inicial si ya no quedan marcas
+                if (totalRestante === 0) {
+                    window.numero_marcas = 0;
+                    if (typeof Contenedor_Agregar === 'function') {
+                        Contenedor_Agregar('Agrega una marca', $contenedor);
                     }
                 }
-
-                // Animamos y removemos del DOM
-                $tarjeta.fadeOut(200, function () {
-                    $(this).remove();
-
-                    // Decrementamos la variable global de marcas activas
-                    if (typeof window.total_marcas_activas !== 'undefined') {
-                        window.total_marcas_activas -= 1;
-                        if (window.total_marcas_activas < 0) window.total_marcas_activas = 0;
-                    }
-
-                    // Actualizamos el texto masivo utilizando la variable global
-                    const totalRestante = typeof window.total_marcas_activas !== 'undefined' ? window.total_marcas_activas : $contenedor.find('.tarjeta-marca-item').length;
-                    $("#contador-marcas-masivas").text(`${totalRestante} marca${totalRestante !== 1 ? 's' : ''}`);
-
-                    // Si ya no quedan marcas activas, reiniciamos todo a su estado inicial
-                    if (totalRestante === 0) {
-                        window.numero_marcas = 0;
-                        if (typeof Contenedor_Agregar === 'function') {
-                            Contenedor_Agregar('Agrega una marca', $contenedor);
-                        }
-                        $("#contenedor-marcas-acciones").hide();
-                    }
-                });
+                $("#contenedor-marcas-acciones").hide();
+    
+                $btn.data('eliminando', false);
             });
-
-            // Ocultar el panel flotante de acciones inmediatamente
-            $("#contenedor-marcas-acciones").hide();
         });
         $("#marca-input-nombre-unico").off('input.validarMarca').on('input.validarMarca', function () {
             ValidarInputDuplicadoEnVivo($(this));

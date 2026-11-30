@@ -1,0 +1,4 @@
+[2026-11-26 16:45:22] [ERROR] [User: Sistema/Anonimo] [IP: ::1] - Error al registrar producto completo: La categoría del producto es obligatoria.
+[2026-11-26 16:47:00] [ERROR] [User: Sistema/Anonimo] [IP: ::1] - Error al registrar producto completo: La categoría del producto es obligatoria.
+[2026-11-26 16:53:05] [ERROR] [User: Sistema/Anonimo] [IP: ::1] - Error al registrar producto completo: SQLSTATE[23000]: Integrity constraint violation: 1452 Cannot add or update a child row: a foreign key constraint fails (`kiosco`.`productos`, CONSTRAINT `fk_productos_marca` FOREIGN KEY (`ID_Marca`) REFERENCES `marcas` (`ID`) ON DELETE SET NULL ON UPDATE CASCADE)
+[2026-11-26 16:55:49] [INFO] [User: Sistema/Anonimo] [IP: ::1] - Modulo: productos | Accion: CREATE | EntidadRef: 2 | IP: ::1 | SESS_DB_ID: Ninguna | Desc: Alta de producto completo: CONTENEDOR INIX 8PP (ID: 2)

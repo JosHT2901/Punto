@@ -11,7 +11,7 @@ declare(strict_types=1);
 // header('Content-Type: application/json; charset=UTF-8');
 require_once __DIR__ . '/../main/controller.php';
 require_once __DIR__ . '/../models/productos.php';
-
+require_once __DIR__ . '/../models/registrar.producto.php';
 
 // Validar estrictamente que la petición sea por POST (seguridad básica para AJAX)
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
@@ -28,13 +28,14 @@ $accion = trim($_POST['accion'] ?? '');
 
 // Mapeo de acciones permitidas
 $accionesPermitidas = [
-    'obtener_productos_completos'         => 'Obtener_Todos_Productos_Completos',
-    'gestionar_producto'=>'Gestionar_Producto',
-    'guardar_borrador'=>'Guardar_Borrador_Producto',
-    'obtener_borradores'=>'Obtener_Borradores_Productos',
-    'obtener_detalle_borrador'=>'Obtener_Borrador_Producto_Detalle',
-    'eliminar_borrador'=>'Eliminar_Borrador_Producto',
-    'eliminar_borradores_masivo'=>'Eliminar_Borradores_Masivos'
+    'obtener_codigos_productos'         => 'Obtener_Codigos_Productos',
+    'guardar_borrador_producto'=>'Guardar_Borrador_Producto',
+    'obtener_detalle_borrador'=>'Obtener_Detalle_Borrador',
+    'obtener_borradores_usuario'=>'Obtener_Borradores_Usuario',
+    'eliminar_borrador'=>'Eliminar_Borrador',
+    'eliminar_borradores_masivo'=>'Eliminar_Masivo_Borradores',
+    'registrar_producto_completo'=>'Registrar_Producto_Completo',
+    'buscar_productos_servicio'=>'Buscar_Productos_Servicio'
 ];
 
 // Ejecutar el despachador central

@@ -53,7 +53,7 @@ ob_start();
                         <span class="rounded-8 bg-brand-soft p-2 text-brand-blue" id="contador-marcas-masivas">0 marcas</span>
                     </div>
                     <div class="position-absolute row-gap-2 top-0 flex d-none bg-gray-100 px-2 rounded-8" style="left: 30px;" id="contenedor-marcas-acciones">
-                        <div class="flex justify-start items-center fw-600 flex-1 w-150">
+                        <div class="flex justify-start items-center fw-600 flex-1">
                             <span class="rounded-8 bg-brand-soft p-2 text-brand-blue" id="contador-marcas-acciones">0 marcas</span>
                         </div>
                         <div class="flex justify-center items-center">
@@ -64,7 +64,9 @@ ob_start();
                     </div>
                 </div>
                 <div class="flex justify-center items-center">
-                    <button type="button" class="btn btn-primary fw-600" id="btn-agregar-nueva-marca">Agregar</button>
+                    <button type="button" class="btn btn-primary fw-600" id="btn-agregar-nueva-marca">
+                        <i class="icon vf-ic_fluent_add_24_filled fs-6"></i>
+                    </button>
                 </div>
             </div>
 

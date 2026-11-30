@@ -307,160 +307,240 @@ function Obtener_Atributos(): void {
     }
 }
 
-function Obtener_Categorias_Paginadas(array $params = []): void {
+function Obtener_Categorias_Paginadas(array $params = []): void
+{
     try {
-        // Unificamos si los filtros vienen anidados o planos desde el request JS
+        // 1. Unificar si los filtros vienen anidados o planos desde el request JS
         if (isset($params['filtros']) && is_array($params['filtros'])) {
             $params = array_merge($params, $params['filtros']);
         }
 
-        // Array para acumular todas las condiciones SQL personalizadas
+        // 2. Condiciones SQL adicionales (solo columnas reales de `categorias`)
         $condicionesExtra = [];
+        $estadoVal = $params['Habilitado'] ?? $params['habilitado'] ?? null;
 
-        // Procesamiento de Estado / Habilitado
-        if (isset($params['Habilitado']) || isset($params['habilitado'])) {
-            $estadoVal = $params['Habilitado'] ?? $params['habilitado'];
-            if ($estadoVal !== '' && $estadoVal !== null) {
-                $condicionesExtra[] = "Habilitado = " . (int)$estadoVal;
+        if ($estadoVal !== null && $estadoVal !== '') {
+            $estadoInt = (int) $estadoVal;
+            if ($estadoInt === 0 || $estadoInt === 1) {
+                $condicionesExtra[] = "Habilitado = {$estadoInt}";
             }
-            unset($params['Habilitado'], $params['habilitado']);
         }
+        unset($params['Habilitado'], $params['habilitado']);
 
-        // Inyectamos todas las condiciones acumuladas en custom_where
         $customWhereSQL = "";
         if (!empty($condicionesExtra)) {
             $customWhereSQL = implode(" AND ", $condicionesExtra);
-            $params['custom_where'] = $customWhereSQL;
+            $params['custom_where'] = empty($params['custom_where'])
+                ? $customWhereSQL
+                : "({$params['custom_where']}) AND ({$customWhereSQL})";
         }
 
-        // 4. Whitelists de seguridad basadas en la tabla `categorias`
+        // 3. Whitelists de seguridad basadas en `categorias`
         $configuracionSeguridad = [
             'columnas_busqueda' => [
                 'Nombre'
             ],
             'filtros_permitidos' => [],
             'columnas_orden' => [
-                'ID', 
-                'Nombre', 
-                'Habilitado', 
+                'ID',
+                'Nombre',
+                'Habilitado',
                 'Fecha_Registro'
             ]
         ];
 
-        // 5. Ejecutamos la paginación normal para la tabla (PaginacionService lee automáticamente el orden de $params si está configurado)
         $resultado = PaginacionService::obtenerPaginados('categorias', $params, $configuracionSeguridad);
 
-        if ($resultado['exito']) {
-            // Forma robusta de obtener la conexión PDO para consultas complementarias
-            $conexionDb = null;
-            if (class_exists('Database') && method_exists('Database', 'getConnection')) {
-                $conexionDb = Database::getConnection();
-            } elseif (class_exists('Conexion') && method_exists('Conexion', 'conectar')) {
-                $conexionDb = Conexion::conectar();
-            } elseif (isset($GLOBALS['pdo']) && $GLOBALS['pdo'] instanceof PDO) {
-                $conexionDb = $GLOBALS['pdo'];
-            }
+        if (empty($resultado['exito'])) {
+            JsonResponse::error("Ocurrió un error al consultar las categorías", null, 500);
+            return;
+        }
 
-            // 🌟 5.1 Enriquecer cada categoría de la página actual con sus atributos correspondientes
-            if (!empty($resultado['datos']) && $conexionDb) {
-                $idsPagina = array_map(function($cat) {
-                    return intval($cat['ID'] ?? $cat['id'] ?? 0);
-                }, $resultado['datos']);
+        // Obtener conexión PDO usando Conexion() o $GLOBALS['pdo']
+        $conexionDb = null;
+        if (function_exists('Conexion')) {
+            $conexionDb = Conexion();
+        } elseif (isset($GLOBALS['pdo']) && $GLOBALS['pdo'] instanceof PDO) {
+            $conexionDb = $GLOBALS['pdo'];
+        }
 
-                $idsPagina = array_filter($idsPagina);
+        $datos = is_array($resultado['datos'] ?? null) ? $resultado['datos'] : [];
 
-                if (!empty($idsPagina)) {
-                    $placeholders = implode(',', array_fill(0, count($idsPagina), '?'));
-                    $sqlAtributos = "SELECT ID, ID_Categoria, Nombre_Atributo, Tipo_Dato, Fecha_Creacion 
-                                     FROM categoria_atributos 
-                                     WHERE ID_Categoria IN ($placeholders)";
-                    
-                    $stmtAttr = $conexionDb->prepare($sqlAtributos);
-                    $stmtAttr->execute(array_values($idsPagina));
-                    $todosAtributos = $stmtAttr->fetchAll(PDO::FETCH_ASSOC);
+        // 4. Enriquecer cada categoría de la página actual con atributos, conteo de productos activos y usuarios
+        if (!empty($datos) && $conexionDb instanceof PDO) {
+            $idsPagina = array_values(array_unique(array_filter(array_map(static function ($cat) {
+                return (int) ($cat['ID'] ?? $cat['id'] ?? 0);
+            }, $datos), static function ($id) {
+                return $id > 0;
+            })));
 
-                    // Agrupamos los atributos por ID de categoría
-                    $atributosPorCategoria = [];
-                    foreach ($todosAtributos as $attr) {
-                        $idCat = $attr['ID_Categoria'];
-                        $atributosPorCategoria[$idCat][] = $attr;
-                    }
+            $atributosPorCategoria = [];
+            $productosPorCategoria = [];
 
-                    // Inyectamos el array 'atributos' dentro de cada registro de categoría
-                    foreach ($resultado['datos'] as &$categoria) {
-                        $idCat = intval($categoria['ID'] ?? $categoria['id'] ?? 0);
-                        $categoria['atributos'] = $atributosPorCategoria[$idCat] ?? [];
-                    }
-                    unset($categoria);
+            if (!empty($idsPagina)) {
+                $placeholders = implode(',', array_fill(0, count($idsPagina), '?'));
+
+                // Atributos de la categoría
+                $sqlAtributos = "SELECT ID, ID_Categoria, Nombre_Atributo, Tipo_Dato, Fecha_Creacion
+                                 FROM categoria_atributos
+                                 WHERE ID_Categoria IN ({$placeholders})";
+                $stmtAttr = $conexionDb->prepare($sqlAtributos);
+                $stmtAttr->execute($idsPagina);
+                $todosAtributos = $stmtAttr->fetchAll(PDO::FETCH_ASSOC);
+
+                foreach ($todosAtributos as $attr) {
+                    $idCat = (int) $attr['ID_Categoria'];
+                    $atributosPorCategoria[$idCat][] = $attr;
+                }
+
+                // Conteo de productos activos (`estado = 'activo'`) por categoria_id
+                $sqlProductos = "SELECT categoria_id, COUNT(*) AS total
+                                 FROM productos
+                                 WHERE categoria_id IN ({$placeholders})
+                                   AND estado = 'activo'
+                                 GROUP BY categoria_id";
+                $stmtProd = $conexionDb->prepare($sqlProductos);
+                $stmtProd->execute($idsPagina);
+                $conteosProductos = $stmtProd->fetchAll(PDO::FETCH_ASSOC);
+
+                foreach ($conteosProductos as $filaProd) {
+                    $idCat = (int) $filaProd['categoria_id'];
+                    $productosPorCategoria[$idCat] = (int) $filaProd['total'];
                 }
             }
 
-            // 🌟 6. OBTENER EL UNIVERSO COMPLETO DE IDS FILTRADOS DE TODAS LAS PÁGINAS (respetando orden si aplica)
-            $todosLosIds = [];
-            
-            try {
-                // Construimos la consulta independiente para extraer todos los IDs filtrados
+            // Recolectar IDs de usuarios referenciados en creación y modificación
+            $idsUsuarios = [];
+            foreach ($datos as $cat) {
+                $regPor = (int) (
+                    $cat['Registrado_Por']
+                    ?? $cat['registrado_por']
+                    ?? $cat['Creado_Por']
+                    ?? $cat['creado_por']
+                    ?? 0
+                );
+                $modPor = (int) (
+                    $cat['Modificado_Por']
+                    ?? $cat['modificado_por']
+                    ?? $cat['Actualizado_Por']
+                    ?? $cat['actualizado_por']
+                    ?? 0
+                );
+                if ($regPor > 0) {
+                    $idsUsuarios[] = $regPor;
+                }
+                if ($modPor > 0) {
+                    $idsUsuarios[] = $modPor;
+                }
+            }
+            $idsUsuarios = array_values(array_unique($idsUsuarios));
+
+            $usuariosPorId = [];
+            if (!empty($idsUsuarios)) {
+                $placeholdersUsers = implode(',', array_fill(0, count($idsUsuarios), '?'));
+                $sqlUsuarios = "SELECT ID, nombre_usuario
+                                FROM usuarios
+                                WHERE ID IN ({$placeholdersUsers})";
+                $stmtUsers = $conexionDb->prepare($sqlUsuarios);
+                $stmtUsers->execute($idsUsuarios);
+                $filasUsuarios = $stmtUsers->fetchAll(PDO::FETCH_ASSOC);
+
+                foreach ($filasUsuarios as $u) {
+                    $usuariosPorId[(int) $u['ID']] = (string) ($u['nombre_usuario'] ?? '');
+                }
+            }
+
+            foreach ($datos as &$categoria) {
+                $idCat = (int) ($categoria['ID'] ?? $categoria['id'] ?? 0);
+                $totalProd = $productosPorCategoria[$idCat] ?? 0;
+
+                $regPor = (int) (
+                    $categoria['Registrado_Por']
+                    ?? $categoria['registrado_por']
+                    ?? $categoria['Creado_Por']
+                    ?? $categoria['creado_por']
+                    ?? 0
+                );
+                $modPor = (int) (
+                    $categoria['Modificado_Por']
+                    ?? $categoria['modificado_por']
+                    ?? $categoria['Actualizado_Por']
+                    ?? $categoria['actualizado_por']
+                    ?? 0
+                );
+
+                $categoria['ID']                      = $idCat;
+                $categoria['Nombre']                  = (string) ($categoria['Nombre'] ?? '');
+                $categoria['Habilitado']              = (int) ($categoria['Habilitado'] ?? 0);
+                $categoria['atributos']               = $atributosPorCategoria[$idCat] ?? [];
+                $categoria['total_productos']         = $totalProd;
+                $categoria['creado_por_usuario']      = $regPor > 0 ? ($usuariosPorId[$regPor] ?? null) : null;
+                $categoria['actualizado_por_usuario'] = $modPor > 0 ? ($usuariosPorId[$modPor] ?? null) : null;
+            }
+            unset($categoria);
+        }
+
+        // 5. Obtener el universo completo de IDs filtrados respetando búsqueda y orden
+        $todosLosIds = [];
+        try {
+            if ($conexionDb instanceof PDO) {
                 $sqlTodosIds = "SELECT ID FROM categorias";
                 $whereParts = [];
+                $bindIds = [];
 
                 if (!empty($customWhereSQL)) {
                     $whereParts[] = $customWhereSQL;
                 }
 
-                $terminoBusqueda = $params['buscar'] ?? $params['search'] ?? '';
-                if (!empty($terminoBusqueda)) {
-                    $terminoEscapado = '%' . addslashes($terminoBusqueda) . '%';
-                    $whereParts[] = "(Nombre LIKE '$terminoEscapado')";
+                $terminoBusqueda = trim((string) ($params['buscar'] ?? $params['search'] ?? ''));
+                if ($terminoBusqueda !== '') {
+                    $whereParts[] = "Nombre LIKE ?";
+                    $bindIds[] = '%' . $terminoBusqueda . '%';
                 }
 
                 if (!empty($whereParts)) {
                     $sqlTodosIds .= " WHERE " . implode(" AND ", $whereParts);
                 }
 
-                // Aplicar el mismo orden al universo global de IDs si se recibe en los parámetros
-                $columnaOrden = $params['ordenar_por'] ?? $params['columna'] ?? 'ID';
-                $direccionOrden = strtoupper($params['direccion'] ?? 'DESC');
-                
-                // Validar contra columnas permitidas por seguridad
-                if (in_array($columnaOrden, $configuracionSeguridad['columnas_orden']) && in_array($direccionOrden, ['ASC', 'DESC'])) {
+                $columnaOrden = (string) ($params['ordenar_por'] ?? $params['columna'] ?? 'ID');
+                $direccionOrden = strtoupper((string) ($params['direccion'] ?? 'DESC'));
+
+                if (
+                    in_array($columnaOrden, $configuracionSeguridad['columnas_orden'], true) &&
+                    in_array($direccionOrden, ['ASC', 'DESC'], true)
+                ) {
                     $sqlTodosIds .= " ORDER BY {$columnaOrden} {$direccionOrden}";
                 } else {
                     $sqlTodosIds .= " ORDER BY ID DESC";
                 }
 
-                if ($conexionDb) {
-                    $stmtIds = $conexionDb->query($sqlTodosIds);
-                    if ($stmtIds) {
-                        $todosLosIds = array_map('strval', $stmtIds->fetchAll(PDO::FETCH_COLUMN));
-                    }
-                }
-            } catch (Throwable $exQuery) {
-                error_log("Aviso al consultar todos los IDs globales de categorías: " . $exQuery->getMessage());
+                $stmtIds = $conexionDb->prepare($sqlTodosIds);
+                $stmtIds->execute($bindIds);
+                $todosLosIds = array_map('strval', $stmtIds->fetchAll(PDO::FETCH_COLUMN));
             }
-
-            // Fallback de seguridad: Si la consulta global falló, extraemos los IDs del resultado paginado actual
-            if (empty($todosLosIds) && !empty($resultado['datos'])) {
-                $todosLosIds = array_map(function($row) { 
-                    return strval($row['ID'] ?? $row['id'] ?? ''); 
-                }, $resultado['datos']);
-            }
-
-            // 7. Respuesta exitosa incluyendo las categorías con sus atributos y el array 'todos_los_ids'
-            JsonResponse::success("Categorías obtenidas correctamente", [
-                'datos' => $resultado['datos'],
-                'paginacion' => $resultado['paginacion'],
-                'todos_los_ids' => $todosLosIds, // IDs de TODAS las páginas del filtro y orden actual
-                'params' => $params
-            ]);
-        } else {
-            JsonResponse::error("Ocurrió un error al consultar las categorías", null, 500);
+        } catch (Throwable $exQuery) {
+            error_log("Aviso al consultar todos los IDs globales de categorías: " . $exQuery->getMessage());
         }
+
+        if (empty($todosLosIds) && !empty($datos)) {
+            $todosLosIds = array_map(static function ($row) {
+                return (string) ($row['ID'] ?? $row['id'] ?? '');
+            }, $datos);
+        }
+
+        JsonResponse::success("Categorías obtenidas correctamente", [
+            'datos'         => $datos,
+            'paginacion'    => $resultado['paginacion'],
+            'todos_los_ids' => $todosLosIds,
+            'params'        => $params
+        ]);
 
     } catch (Throwable $e) {
         error_log("Error en Obtener_Categorias_Paginadas: " . $e->getMessage());
         JsonResponse::error("Ocurrió un error al obtener las categorías", $e->getMessage(), 500);
     }
 }
+
 
 function Obtener_Categoria_Por_Id(array $params = []): void {
     try {
@@ -964,271 +1044,306 @@ function Exportar_Categorias($datos)
 
 function Importar_Categorias(array $datosCrudos = []): void {
     try {
-        // 1. Asegurar sesión activa
         if (session_status() === PHP_SESSION_NONE) {
             session_start();
         }
 
-        // 2. Obtener conexión PDO
         $pdo = Conexion();
 
-        // 3. Validar sesión e ID de usuario
         $usuarioId = $_SESSION['usuario']['id'] ?? ($_SESSION['usuario_id'] ?? ($_SESSION['id_usuario'] ?? 0));
-        $sesionId  = $_SESSION['sesion_id'] ?? ($_SESSION['id_sesion'] ?? null);
-
         if (empty($usuarioId)) {
             JsonResponse::error('No hay una sesión activa para realizar esta acción.', null, 401);
             return;
         }
 
-        // 4. Validar permiso para crear/importar categorías
-        if (!TienePermiso($pdo, 'crear_categorias') && !TienePermiso($pdo, 'editar_categorias')) {
-            JsonResponse::error('No cuentas con los permisos necesarios para importar categorías.', null, 403);
+        if (!TienePermiso($pdo, 'crear_categorias')) {
+            JsonResponse::error('No cuentas con los permisos necesarios para realizar esta acción.', null, 403);
             return;
         }
 
-        // 5. Validar archivo subido (soporta input name 'archivo' o 'file')
-        $archivo = $_FILES['archivo'] ?? ($_FILES['file'] ?? null);
-        if (!$archivo || $archivo['error'] !== UPLOAD_ERR_OK) {
-            JsonResponse::error('No se recibió ningún archivo válido o ocurrió un error al subirlo.', null, 400);
-            return;
-        }
+        $archivosFiles = $datosCrudos['archivos'] ?? ($_FILES ?? []);
+        $archivosAProcesar = [];
 
-        $rutaTemporal = $archivo['tmp_name'];
-        $nombreOriginal = $archivo['name'] ?? '';
-        $extension = strtolower(pathinfo($nombreOriginal, PATHINFO_EXTENSION));
-
-        if (!in_array($extension, ['xlsx', 'xls', 'csv'])) {
-            JsonResponse::error('Formato de archivo no soportado. Por favor sube un archivo .xlsx o .csv.', null, 400);
-            return;
-        }
-
-        // 6. Leer filas del archivo (omitiendo fila 1 de título y fila 2 de subencabezado)
-        $filasCrudas = [];
-
-        if ($extension === 'csv') {
-            if (($handle = fopen($rutaTemporal, 'r')) !== false) {
-                $numFila = 0;
-                while (($data = fgetcsv($handle, 2000, ',')) !== false) {
-                    $numFila++;
-                    if ($numFila <= 2) continue; // Saltar fila 1 y fila 2
-                    $filasCrudas[] = [
-                        'fila' => $numFila,
-                        'cols' => $data
-                    ];
+        foreach ($archivosFiles as $fileData) {
+            if (is_array($fileData) && isset($fileData['name'])) {
+                if (!is_array($fileData['name'])) {
+                    if ($fileData['error'] === UPLOAD_ERR_OK) {
+                        $archivosAProcesar[] = $fileData;
+                    }
+                } else {
+                    foreach ($fileData['name'] as $idx => $name) {
+                        if ($fileData['error'][$idx] === UPLOAD_ERR_OK) {
+                            $archivosAProcesar[] = [
+                                'name'     => $fileData['name'][$idx],
+                                'type'     => $fileData['type'][$idx],
+                                'tmp_name' => $fileData['tmp_name'][$idx],
+                                'error'    => $fileData['error'][$idx],
+                                'size'     => $fileData['size'][$idx]
+                            ];
+                        }
+                    }
                 }
-                fclose($handle);
-            }
-        } else {
-            // Lectura nativa con PhpSpreadsheet para .xlsx / .xls
-            if (!class_exists('\PhpOffice\PhpSpreadsheet\IOFactory')) {
-                JsonResponse::error('La librería PhpSpreadsheet no está cargada en el servidor.', null, 500);
-                return;
-            }
-
-            $spreadsheet = \PhpOffice\PhpSpreadsheet\IOFactory::load($rutaTemporal);
-            // Buscar específicamente la pestaña 'Plantilla Importación' o tomar la segunda/activa
-            $hoja = $spreadsheet->getSheetByName('Plantilla Importación');
-            if (!$hoja) {
-                $hoja = ($spreadsheet->getSheetCount() > 1) ? $spreadsheet->getSheet(1) : $spreadsheet->getActiveSheet();
-            }
-
-            $highestRow = $hoja->getHighestDataRow();
-            for ($r = 3; $r <= $highestRow; $r++) {
-                $colA = $hoja->getCell("A{$r}")->getValue();
-                $colB = $hoja->getCell("B{$r}")->getValue();
-                $colC = $hoja->getCell("C{$r}")->getValue();
-
-                $filasCrudas[] = [
-                    'fila' => $r,
-                    'cols' => [$colA, $colB, $colC]
-                ];
             }
         }
 
-        if (empty($filasCrudas)) {
-            JsonResponse::error('El archivo no contiene registros para importar a partir de la fila 3.', null, 400);
+        if (empty($archivosAProcesar)) {
+            JsonResponse::error('No se ha recibido ningún archivo válido para procesar.', null, 400);
             return;
         }
 
-        // 7. Configuración de validaciones según esquema de BD
-        $tiposPermitidos = ['texto', 'numero', 'peso', 'volumen', 'longitud', 'seleccion', 'color', 'booleano'];
-        
         $processed = [];
         $failed = [];
-        $cacheCategorias = []; // Cache en memoria: ['nombre_en_minusculas' => ID]
+        $cacheCategorias = [];
+        $atributosProcesadosEnLote = [];
+        $sesionId = $_SESSION['sesion_id'] ?? ($_SESSION['id_sesion'] ?? null);
 
-        $pdo->beginTransaction();
+        $tiposPermitidosEnum = ['TEXTO', 'NUMERO', 'PESO', 'VOLUMEN', 'LONGITUD', 'SELECCION', 'COLOR', 'BOOLEANO'];
 
-        // Sentencias preparadas
-        $stmtBuscarCat = $pdo->prepare("SELECT ID, Nombre FROM categorias WHERE LOWER(TRIM(Nombre)) = LOWER(TRIM(:nombre)) LIMIT 1");
-        $stmtInsertCat = $pdo->prepare("INSERT INTO categorias (Nombre, Habilitado, Fecha_Registro, Registrado_Por) VALUES (:nombre, 1, NOW(), :usuario_id)");
-        
-        $stmtBuscarAttr = $pdo->prepare("SELECT ID FROM categoria_atributos WHERE ID_Categoria = :id_cat AND LOWER(TRIM(Nombre_Atributo)) = LOWER(TRIM(:nombre_attr)) LIMIT 1");
-        $stmtInsertAttr = $pdo->prepare("INSERT INTO categoria_atributos (ID_Categoria, Nombre_Atributo, Tipo_Dato, Fecha_Creacion, Creado_Por) VALUES (:id_cat, :nombre_attr, :tipo_dato, NOW(), :usuario_id)");
+        $stmtBuscarCat = $pdo->prepare("SELECT ID, Nombre FROM categorias WHERE UPPER(TRIM(Nombre)) = UPPER(TRIM(:nombre)) LIMIT 1");
+        $stmtInsertCat = $pdo->prepare("
+            INSERT INTO categorias (
+                Nombre, Habilitado, Fecha_Registro, Registrado_Por
+            ) VALUES (
+                :nombre, 1, NOW(), :usuario_id
+            )
+        ");
 
-        foreach ($filasCrudas as $item) {
-            $numFila = $item['fila'];
-            $cols    = $item['cols'];
+        $stmtBuscarAttr = $pdo->prepare("
+            SELECT ID FROM categoria_atributos
+            WHERE ID_Categoria = :id_cat
+              AND UPPER(TRIM(Nombre_Atributo)) = UPPER(TRIM(:nombre_attr))
+            LIMIT 1
+        ");
+        $stmtInsertAttr = $pdo->prepare("
+            INSERT INTO categoria_atributos (
+                ID_Categoria, Nombre_Atributo, Tipo_Dato, Fecha_Creacion, Creado_Por
+            ) VALUES (
+                :id_cat, :nombre_attr, :tipo_dato, NOW(), :usuario_id
+            )
+        ");
 
-            $nombreCategoria = trim((string)($cols[0] ?? ''));
-            $nombreAtributo  = trim((string)($cols[1] ?? ''));
-            $tipoDato        = strtolower(trim((string)($cols[2] ?? '')));
+        foreach ($archivosAProcesar as $archivo) {
+            $nombreOriginal = $archivo['name'];
+            $tmpPath = $archivo['tmp_name'];
+            $extension = strtolower(pathinfo($nombreOriginal, PATHINFO_EXTENSION));
 
-            // Ignorar filas completamente vacías (por ejemplo, filas preformateadas sin datos)
-            if ($nombreCategoria === '' && $nombreAtributo === '' && $tipoDato === '') {
-                continue;
-            }
-
-            // Validar obligatoriedad y longitud de Categoría
-            if ($nombreCategoria === '') {
+            if (!in_array($extension, ['xlsx', 'xls', 'csv'], true)) {
                 $failed[] = [
-                    "fila"   => $numFila,
-                    "nombre" => "Fila #{$numFila}",
-                    "reason" => "El 'Nombre Categoría' es obligatorio."
+                    "id"     => $nombreOriginal,
+                    "nombre" => mb_strtoupper($nombreOriginal, 'UTF-8'),
+                    "reason" => "El formato del archivo (.$extension) no está permitido para importación masiva."
                 ];
                 continue;
             }
 
-            if (mb_strlen($nombreCategoria) > 150) {
-                $failed[] = [
-                    "fila"   => $numFila,
-                    "nombre" => $nombreCategoria,
-                    "reason" => "El nombre de la categoría excede los 150 caracteres permitidos."
-                ];
-                continue;
-            }
+            $pdo->beginTransaction();
+            try {
+                $filasDatos = [];
 
-            // Validar coherencia entre Nombre del Atributo y Tipo de Dato
-            if ($nombreAtributo !== '' && $tipoDato === '') {
-                $failed[] = [
-                    "fila"   => $numFila,
-                    "nombre" => "{$nombreCategoria} -> {$nombreAtributo}",
-                    "reason" => "Debe seleccionar un 'Tipo de Dato' para el atributo '{$nombreAtributo}'."
-                ];
-                continue;
-            }
-
-            if ($nombreAtributo === '' && $tipoDato !== '') {
-                $failed[] = [
-                    "fila"   => $numFila,
-                    "nombre" => $nombreCategoria,
-                    "reason" => "Se indicó un Tipo de Dato ('{$tipoDato}') pero falta el 'Nombre del Atributo'."
-                ];
-                continue;
-            }
-
-            if ($nombreAtributo !== '' && mb_strlen($nombreAtributo) > 100) {
-                $failed[] = [
-                    "fila"   => $numFila,
-                    "nombre" => "{$nombreCategoria} -> {$nombreAtributo}",
-                    "reason" => "El nombre del atributo excede los 100 caracteres permitidos."
-                ];
-                continue;
-            }
-
-            if ($tipoDato !== '' && !in_array($tipoDato, $tiposPermitidos, true)) {
-                $failed[] = [
-                    "fila"   => $numFila,
-                    "nombre" => "{$nombreCategoria} -> {$nombreAtributo}",
-                    "reason" => "Tipo de dato '{$tipoDato}' inválido. Permitidos: " . implode(', ', $tiposPermitidos) . "."
-                ];
-                continue;
-            }
-
-            // 8. Obtener o crear la Categoría (evitando duplicados en múltiples filas)
-            $claveCache = mb_strtolower($nombreCategoria);
-            $categoriaNueva = false;
-
-            if (isset($cacheCategorias[$claveCache])) {
-                $idCategoria = $cacheCategorias[$claveCache];
-            } else {
-                $stmtBuscarCat->execute([':nombre' => $nombreCategoria]);
-                $catExistente = $stmtBuscarCat->fetch(PDO::FETCH_ASSOC);
-
-                if ($catExistente) {
-                    $idCategoria = (int)$catExistente['ID'];
+                if ($extension === 'csv') {
+                    if (($gestor = fopen($tmpPath, "r")) !== false) {
+                        $filaNum = 0;
+                        while (($datosFila = fgetcsv($gestor, 2000, ",")) !== false) {
+                            $filaNum++;
+                            if ($filaNum <= 2) continue;
+                            if (empty(array_filter($datosFila, fn($v) => trim((string)$v) !== ''))) continue;
+                            $filasDatos[] = [
+                                'fila' => $filaNum,
+                                'cols' => $datosFila
+                            ];
+                        }
+                        fclose($gestor);
+                    }
                 } else {
-                    $stmtInsertCat->execute([
-                        ':nombre'     => $nombreCategoria,
-                        ':usuario_id' => $usuarioId
-                    ]);
-                    $idCategoria = (int)$pdo->lastInsertId();
-                    $categoriaNueva = true;
-                }
-                $cacheCategorias[$claveCache] = $idCategoria;
-            }
+                    if (!class_exists('\PhpOffice\PhpSpreadsheet\IOFactory')) {
+                        throw new Exception("La librería phpspreadsheet no está disponible en el servidor.");
+                    }
+                    $spreadsheet = \PhpOffice\PhpSpreadsheet\IOFactory::load($tmpPath);
+                    $sheet = $spreadsheet->getSheetByName('Plantilla Importación') ?? $spreadsheet->getActiveSheet();
+                    $filasTotales = $sheet->toArray();
 
-            // 9. Si la fila no trae atributo, solo registramos la categoría (si fue nueva)
-            if ($nombreAtributo === '') {
-                if ($categoriaNueva) {
+                    foreach ($filasTotales as $idx => $datosFila) {
+                        $filaReal = $idx + 1;
+                        if ($filaReal <= 2) continue;
+                        if (empty(array_filter($datosFila, fn($v) => trim((string)$v) !== ''))) continue;
+                        $filasDatos[] = [
+                            'fila' => $filaReal,
+                            'cols' => $datosFila
+                        ];
+                    }
+                }
+
+                foreach ($filasDatos as $item) {
+                    $filaReal = $item['fila'];
+                    $fila     = $item['cols'];
+
+                    $nombreCategoria = mb_strtoupper(trim((string)($fila[0] ?? '')), 'UTF-8');
+                    $nombreAtributo  = mb_strtoupper(trim((string)($fila[1] ?? '')), 'UTF-8');
+                    $tipoDato        = mb_strtoupper(trim((string)($fila[2] ?? '')), 'UTF-8');
+
+                    if ($nombreCategoria === '') {
+                        $failed[] = [
+                            "id"     => "---",
+                            "nombre" => "CATEGORÍA EN FILA #" . $filaReal,
+                            "reason" => "El registro carece del nombre obligatorio de la categoría."
+                        ];
+                        continue;
+                    }
+
+                    if (mb_strlen($nombreCategoria, 'UTF-8') > 150) {
+                        $failed[] = [
+                            "id"     => "---",
+                            "nombre" => $nombreCategoria,
+                            "reason" => "El nombre de la categoría excede los 150 caracteres permitidos."
+                        ];
+                        continue;
+                    }
+
+                    if ($nombreAtributo !== '' && $tipoDato === '') {
+                        $failed[] = [
+                            "id"     => "---",
+                            "nombre" => "{$nombreCategoria} -> {$nombreAtributo}",
+                            "reason" => "Debe indicar un tipo de dato para el atributo '{$nombreAtributo}'."
+                        ];
+                        continue;
+                    }
+
+                    if ($nombreAtributo === '' && $tipoDato !== '') {
+                        $failed[] = [
+                            "id"     => "---",
+                            "nombre" => $nombreCategoria,
+                            "reason" => "Se indicó un tipo de dato ('{$tipoDato}') pero falta el nombre del atributo."
+                        ];
+                        continue;
+                    }
+
+                    if ($nombreAtributo !== '' && mb_strlen($nombreAtributo, 'UTF-8') > 100) {
+                        $failed[] = [
+                            "id"     => "---",
+                            "nombre" => "{$nombreCategoria} -> {$nombreAtributo}",
+                            "reason" => "El nombre del atributo excede los 100 caracteres permitidos."
+                        ];
+                        continue;
+                    }
+
+                    if ($tipoDato !== '' && !in_array($tipoDato, $tiposPermitidosEnum, true)) {
+                        $failed[] = [
+                            "id"     => "---",
+                            "nombre" => "{$nombreCategoria} -> {$nombreAtributo}",
+                            "reason" => "Tipo de dato '{$tipoDato}' inválido. Permitidos: " . implode(', ', $tiposPermitidosEnum) . "."
+                        ];
+                        continue;
+                    }
+
+                    $categoriaNueva = false;
+
+                    if (isset($cacheCategorias[$nombreCategoria])) {
+                        $idCategoria = $cacheCategorias[$nombreCategoria];
+                    } else {
+                        $stmtBuscarCat->execute([':nombre' => $nombreCategoria]);
+                        $catExistente = $stmtBuscarCat->fetch(PDO::FETCH_ASSOC);
+
+                        if ($catExistente) {
+                            $idCategoria = (int)$catExistente['ID'];
+                        } else {
+                            $stmtInsertCat->execute([
+                                ':nombre'     => $nombreCategoria,
+                                ':usuario_id' => $usuarioId
+                            ]);
+                            $idCategoria = (int)$pdo->lastInsertId();
+                            $categoriaNueva = true;
+                        }
+                        $cacheCategorias[$nombreCategoria] = $idCategoria;
+                    }
+
+                    if ($nombreAtributo === '') {
+                        if ($categoriaNueva) {
+                            $processed[] = [
+                                "id"     => $idCategoria,
+                                "codigo" => "CAT-" . $idCategoria,
+                                "nombre" => "{$nombreCategoria} (SIN ATRIBUTOS)"
+                            ];
+                        } else {
+                            $failed[] = [
+                                "id"     => $idCategoria,
+                                "nombre" => $nombreCategoria,
+                                "reason" => "Ya existe una categoría registrada con el mismo nombre y no se indicó atributo nuevo."
+                            ];
+                        }
+                        continue;
+                    }
+
+                    $claveAttr = "{$idCategoria}|{$nombreAtributo}";
+                    if (isset($atributosProcesadosEnLote[$claveAttr])) {
+                        $failed[] = [
+                            "id"     => $idCategoria,
+                            "nombre" => "{$nombreCategoria} -> {$nombreAtributo}",
+                            "reason" => "Atributo repetido en la importación (ya procesado en fila #" . $atributosProcesadosEnLote[$claveAttr] . ")."
+                        ];
+                        continue;
+                    }
+
+                    $stmtBuscarAttr->execute([
+                        ':id_cat'      => $idCategoria,
+                        ':nombre_attr' => $nombreAtributo
+                    ]);
+
+                    if ($stmtBuscarAttr->fetch(PDO::FETCH_ASSOC)) {
+                        $failed[] = [
+                            "id"     => $idCategoria,
+                            "nombre" => "{$nombreCategoria} -> {$nombreAtributo}",
+                            "reason" => "Ya existe el atributo '{$nombreAtributo}' en la categoría '{$nombreCategoria}'."
+                        ];
+                        continue;
+                    }
+
+                    $stmtInsertAttr->execute([
+                        ':id_cat'      => $idCategoria,
+                        ':nombre_attr' => $nombreAtributo,
+                        ':tipo_dato'   => strtolower($tipoDato),
+                        ':usuario_id'  => $usuarioId
+                    ]);
+
+                    $atributosProcesadosEnLote[$claveAttr] = $filaReal;
+
                     $processed[] = [
                         "id"     => $idCategoria,
-                        "fila"   => $numFila,
-                        "nombre" => "{$nombreCategoria} (Sin atributos)"
-                    ];
-                } else {
-                    $failed[] = [
-                        "fila"   => $numFila,
-                        "nombre" => $nombreCategoria,
-                        "reason" => "La categoría ya existía y no se especificó ningún atributo nuevo en esta fila."
+                        "codigo" => "CAT-" . $idCategoria,
+                        "nombre" => "{$nombreCategoria} -> {$nombreAtributo} ({$tipoDato})"
                     ];
                 }
-                continue;
-            }
 
-            // 10. Verificar que el atributo no esté ya registrado en esa categoría
-            $stmtBuscarAttr->execute([
-                ':id_cat'      => $idCategoria,
-                ':nombre_attr' => $nombreAtributo
-            ]);
-
-            if ($stmtBuscarAttr->fetch(PDO::FETCH_ASSOC)) {
+                $pdo->commit();
+            } catch (Throwable $ex) {
+                if ($pdo->inTransaction()) {
+                    $pdo->rollBack();
+                }
                 $failed[] = [
-                    "fila"   => $numFila,
-                    "nombre" => "{$nombreCategoria} → {$nombreAtributo}",
-                    "reason" => "El atributo '{$nombreAtributo}' ya existe dentro de la categoría '{$nombreCategoria}'."
+                    "id"     => $nombreOriginal,
+                    "nombre" => mb_strtoupper("archivo: $nombreOriginal", 'UTF-8'),
+                    "reason" => strtolower($ex->getMessage())
                 ];
-                continue;
             }
-
-            // Insertar el atributo en categoria_atributos
-            $stmtInsertAttr->execute([
-                ':id_cat'      => $idCategoria,
-                ':nombre_attr' => $nombreAtributo,
-                ':tipo_dato'   => $tipoDato,
-                ':usuario_id'  => $usuarioId
-            ]);
-
-            $processed[] = [
-                "id"     => $idCategoria,
-                "fila"   => $numFila,
-                "nombre" => "{$nombreCategoria} → {$nombreAtributo} ({$tipoDato})"
-            ];
         }
 
-        // 11. Registrar en bitácora si hubo al menos un registro procesado
-        if (count($processed) > 0 && function_exists('RegistrarBitacoraAccion')) {
+        if (function_exists('RegistrarBitacoraAccion')) {
             RegistrarBitacoraAccion(
                 $usuarioId,
                 $sesionId,
                 'CATEGORIAS',
                 'IMPORTAR_MASIVO',
-                0,
-                "Importación masiva de categorías/atributos desde archivo '{$nombreOriginal}'. Procesados: " . count($processed) . ", Omitidos/Errores: " . count($failed) . ".",
                 null,
-                ['archivo' => $nombreOriginal, 'procesados' => count($processed), 'fallidos' => count($failed)]
+                "Proceso de importación masiva de categorías completado.",
+                null,
+                ['processed' => count($processed), 'failed' => count($failed)]
             );
         }
 
-        $pdo->commit();
-
-        // 12. Respuesta estandarizada para Procesar_Resumen en Frontend
         $totalProcesados = count($processed);
-        $totalFallidos   = count($failed);
-        $totalGeneral    = $totalProcesados + $totalFallidos;
+        $totalFallidos = count($failed);
+        $totalGeneral = $totalProcesados + $totalFallidos;
 
-        $dataRespuesta = [
+        JsonResponse::success("Categorías importadas correctamente.", [
             "stats" => [
                 "total"   => $totalGeneral,
                 "success" => $totalProcesados,
@@ -1238,15 +1353,53 @@ function Importar_Categorias(array $datosCrudos = []): void {
                 "processed" => $processed,
                 "failed"    => $failed
             ]
-        ];
-
-        JsonResponse::success("Importación de categorías finalizada.", $dataRespuesta, 200);
-
+        ], 200);
     } catch (Throwable $e) {
         if (isset($pdo) && $pdo->inTransaction()) {
             $pdo->rollBack();
         }
-        error_log("Error crítico en Importar_Categorias: " . $e->getMessage());
-        JsonResponse::error('Ocurrió un error inesperado al importar las categorías: ' . $e->getMessage(), null, 500);
+        error_log("Error crítico al importar categorías masivas: " . $e->getMessage());
+        JsonResponse::error('Ocurrió un error inesperado al procesar la importación masiva: ' . strtolower($e->getMessage()), null, 500);
+    }
+}
+
+function Obtener_Atributos_Agrupados(): void {
+    try {
+        $sql = "SELECT 
+                    ID, 
+                    ID_Categoria, 
+                    Nombre_Atributo, 
+                    Tipo_Dato, 
+                    Fecha_Creacion, 
+                    Creado_Por 
+                FROM categoria_atributos
+                ORDER BY ID_Categoria ASC, Nombre_Atributo ASC";
+
+        // Ejecutamos la consulta ordenada por categoría y atributo
+        $atributos = Consultar_PDO($sql);
+
+        // Verificamos que el resultado sea un arreglo válido
+        $listaAtributos = is_array($atributos) ? $atributos : [];
+
+        // Agrupamos temporalmente por ID_Categoria y aplanamos en un solo arreglo
+        $porCategoria = [];
+        foreach ($listaAtributos as $atributo) {
+            $idCategoria = (string)($atributo['ID_Categoria'] ?? '0');
+            $porCategoria[$idCategoria][] = $atributo;
+        }
+
+        $resultadoUnico = [];
+        foreach ($porCategoria as $grupo) {
+            foreach ($grupo as $item) {
+                $resultadoUnico[] = $item;
+            }
+        }
+
+        // Retornamos la respuesta exitosa en un solo arreglo
+        JsonResponse::success("Atributos agrupados por categoría obtenidos correctamente", $resultadoUnico, 200);
+
+    } catch (Throwable $e) {
+        error_log("Error crítico al obtener los atributos agrupados por categoría: " . $e->getMessage());
+        JsonResponse::error("Ocurrió un error al obtener los atributos", null, 500);
     }
 }

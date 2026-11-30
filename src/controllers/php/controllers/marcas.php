@@ -29,7 +29,16 @@ $accion = trim($_POST['accion'] ?? '');
 // Mapeo de acciones permitidas
 $accionesPermitidas = [
     'obtener_marcas'         => 'Obtener_Marcas',
-    'gestionar_marcas'=>'Gestionar_Marcas'
+    'gestionar_marcas'=>'Gestionar_Marcas',
+    'obtener_marcas_paginadas'=>'Obtener_Marcas_Paginadas',
+    'obtener_informacion_marca'=>'Obtener_Informacion_Marca',
+    'actualizar_marca'=>'Editar_Marca',
+    'eliminar_marca'=>'Eliminar_Marca',
+    'habilitar_marca'=>'Habilitar_Marca',
+    'habilitar_masivo_marcas'=>'Habilitar_Masivo_Marcas',
+    'deshabilitar_masivo_marcas'=>'Deshabilitar_Masivo_Marcas',
+    'exportar_marcas'=>'Exportar_Marcas',
+    'importar_marcas'=>'Importar_Marcas'
 ];
 
 // Ejecutar el despachador central

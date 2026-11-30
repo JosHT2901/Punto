@@ -5,9 +5,16 @@ $(document).ready(function (e) {
 async function ObtenerBorradores() {
     try {
         MostrarCargando('Cargando borradores...', false);
+        const verificarPermiso = (permiso) => {
+            return window.PermisosService && typeof window.PermisosService.tienePermiso === 'function' ?
+                PermisosService.tienePermiso(permiso) :
+                true;
+        };
 
+        // Asignación de variables globales de permisos
+        window.permiso_eliminar= verificarPermiso('eliminar_productos');
         const respuesta = await window.AjaxService.enviar('../../../src/controllers/php/controllers/productos.php', {
-            accion: 'obtener_borradores'
+            accion: 'obtener_borradores_usuario'
         });
 
         OcultarCargando();
@@ -24,6 +31,26 @@ async function ObtenerBorradores() {
     }
 }
 
+function Obtener_Total_Borradores_Restantes() {
+    if (Array.isArray(window.borradores)) {
+        return window.borradores.length;
+    }
+    if (window.borradores && Array.isArray(window.borradores.borradores)) {
+        return typeof window.borradores.total === 'number'
+            ? window.borradores.total
+            : window.borradores.borradores.length;
+    }
+    return 0;
+}
+
+function Redirigir_Si_No_Hay_Borradores_Js(url = 'nuevo.producto.php') {
+    if (Obtener_Total_Borradores_Restantes() === 0) {
+        window.location.href = url;
+        return true;
+    }
+    return false;
+}
+
 async function Eliminar_Borrador(id_borrador) {
     try {
         MostrarCargando('Eliminando borrador...', false);
@@ -36,12 +63,26 @@ async function Eliminar_Borrador(id_borrador) {
         OcultarCargando();
 
         if (respuesta && respuesta.ok) {
-                window.borradores = window.borradores.filter(b => b.id != id_borrador);
-                MostrarMensaje('Borrador eliminado exitosamente',true,false,false);
-                setTimeout(() => {
-                    ModalAPI.cerrar()
-                    InicializarListaBorradores()
-                }, 1000);
+            const idNum = Number(id_borrador);
+
+            if (Array.isArray(window.borradores)) {
+                window.borradores = window.borradores.filter(b => Number(b.ID ?? b.id) !== idNum);
+            } else if (window.borradores && Array.isArray(window.borradores.borradores)) {
+                const filtrados = window.borradores.borradores.filter(b => Number(b.ID ?? b.id) !== idNum);
+                window.borradores.borradores = filtrados;
+                window.borradores.total = filtrados.length;
+                window.borradores.cantidad = filtrados.length;
+            }
+
+            MostrarMensaje('Borrador eliminado exitosamente', true, false, false);
+            setTimeout(() => {
+                if (typeof ModalAPI !== 'undefined' && typeof ModalAPI.cerrar === 'function') {
+                    ModalAPI.cerrar();
+                }
+                if (!Redirigir_Si_No_Hay_Borradores_Js('nuevo.producto.php')) {
+                    InicializarListaBorradores();
+                }
+            }, 1000);
         } else {
             const mensajeError = (respuesta && respuesta.mensaje) ? respuesta.mensaje : 'No se pudo eliminar el borrador.';
             if (typeof MostrarMensaje === 'function') {
@@ -51,14 +92,22 @@ async function Eliminar_Borrador(id_borrador) {
     } catch (error) {
         OcultarCargando();
         console.error("Error al eliminar borrador:", error);
-        MostrarMensaje('Ocurrió un error al conectar con el servidor.', false, false, false);
+        MostrarMensaje((error && (error.mensaje || error.message)) || 'Ocurrió un error al conectar con el servidor.', false, false, false);
     }
 }
 
 async function Eliminar_Borradores_Masivo(seleccion) {
     try {
-        // Validar que exista selección previa
-        if (!seleccion || seleccion.length === 0) {
+        // Normalizar selección (soporta Set, Array o iterable)
+        const listaSeleccion = seleccion instanceof Set
+            ? Array.from(seleccion)
+            : (Array.isArray(seleccion) ? seleccion : (seleccion ? Array.from(seleccion) : []));
+
+        const idsEnviar = listaSeleccion
+            .map(item => (typeof item === 'object' && item !== null) ? (item.id ?? item.ID) : item)
+            .filter(val => val !== undefined && val !== null && String(val).trim() !== '');
+
+        if (idsEnviar.length === 0) {
             MostrarMensaje('No se seleccionaron borradores para eliminar.', false, false, false);
             return;
         }
@@ -67,7 +116,7 @@ async function Eliminar_Borradores_Masivo(seleccion) {
 
         const respuesta = await window.AjaxService.enviar('../../../src/controllers/php/controllers/productos.php', {
             accion: 'eliminar_borradores_masivo',
-            ids: seleccion
+            ids: idsEnviar
         });
 
         OcultarCargando();
@@ -76,18 +125,32 @@ async function Eliminar_Borradores_Masivo(seleccion) {
             console.log(respuesta);
 
             // Extraer y mapear de forma segura los IDs numéricos desde los objetos procesados
-            const procesadosRaw = (respuesta.data && respuesta.data.results && respuesta.data.results.processed) 
-                ? respuesta.data.results.processed 
+            const procesadosRaw = (respuesta.data && respuesta.data.results && Array.isArray(respuesta.data.results.processed))
+                ? respuesta.data.results.processed
                 : [];
 
-            const idsProcesados = procesadosRaw.map(item => {
-                return (typeof item === 'object' && item !== null) ? parseInt(item.id, 10) : parseInt(item, 10);
-            });
+            const idsProcesados = procesadosRaw
+                .map(item => (typeof item === 'object' && item !== null) ? parseInt(item.id ?? item.ID, 10) : parseInt(item, 10))
+                .filter(idNum => Number.isInteger(idNum) && idNum > 0);
 
             // Filtrar la lista local eliminando los IDs procesados con éxito
-            if (window.borradores && Array.isArray(window.borradores)) {
-                window.borradores = window.borradores.filter(b => !idsProcesados.includes(parseInt(b.id, 10)));
+            if (idsProcesados.length > 0) {
+                if (Array.isArray(window.borradores)) {
+                    window.borradores = window.borradores.filter(b => !idsProcesados.includes(parseInt(b.ID ?? b.id, 10)));
+                } else if (window.borradores && Array.isArray(window.borradores.borradores)) {
+                    const filtrados = window.borradores.borradores.filter(
+                        b => !idsProcesados.includes(parseInt(b.ID ?? b.id, 10))
+                    );
+                    window.borradores.borradores = filtrados;
+                    window.borradores.total = filtrados.length;
+                    window.borradores.cantidad = filtrados.length;
+                }
             }
+
+            if (typeof BorradoresSelectionController !== 'undefined' && typeof BorradoresSelectionController.limpiar === 'function') {
+                BorradoresSelectionController.limpiar();
+            }
+            $('#contenedor-acciones').empty();
 
             const mensajeExito = respuesta.mensaje || 'Proceso de eliminación masiva completado.';
             MostrarMensaje(mensajeExito, true, false, false);
@@ -97,20 +160,28 @@ async function Eliminar_Borradores_Masivo(seleccion) {
                     ModalAPI.cerrar();
                 }
                 console.log(window.borradores);
-                 InicializarListaBorradores();
+
+                if (Redirigir_Si_No_Hay_Borradores_Js('nuevo.producto.php')) {
+                    return;
+                }
+
+                InicializarListaBorradores();
 
                 // Abrir la ventana modal de Iframe con el reporte detallado del proceso
-                CrearVentanaIframe(
-                    'Información del proceso',
-                    '../components/informacion.php',
-                    '620px',
-                    true,
-                    true,
-                    function (iframeElement) {
-                        // Enviamos la respuesta completa al iframe para renderizar stats y resultados
-                        $.messenger.send(iframeElement, 'informacion', respuesta);
-                    }
-                );
+                if (typeof CrearVentanaIframe === 'function') {
+                    CrearVentanaIframe(
+                        'Información del proceso',
+                        '../components/informacion.php',
+                        '620px',
+                        true,
+                        true,
+                        function (iframeElement) {
+                            if (window.$ && $.messenger && typeof $.messenger.send === 'function') {
+                                $.messenger.send(iframeElement, 'informacion', respuesta);
+                            }
+                        }
+                    );
+                }
             }, 1000);
 
         } else {
@@ -122,6 +193,6 @@ async function Eliminar_Borradores_Masivo(seleccion) {
     } catch (error) {
         OcultarCargando();
         console.error("Error al eliminar borradores masivos:", error);
-        MostrarMensaje('Ocurrió un error al conectar con el servidor.', false, false, false);
+        MostrarMensaje((error && (error.mensaje || error.message)) || 'Ocurrió un error al conectar con el servidor.', false, false, false);
     }
 }

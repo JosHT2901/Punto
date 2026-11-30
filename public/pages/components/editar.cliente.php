@@ -14,7 +14,7 @@ ob_start();
             <span id="span-codigo">---</span>
         </div>
     </div>
-    <div class="w-p-100 flex flex-column js-wizard-container flex-1 min-w-0 ocultar-scroll">
+    <div class="w-p-100 flex flex-column js-wizard-container flex-1 min-w-0 ocultar-scroll p-1">
         <!-- Paso 1: Información básica -->
         <div class="w-p-100  bg-white box-sizing rounded-md row-gap-1 p-3 card js-acordeon-container" id="form-informacion-basica">
             <div class="flex-1 min-h-0 my-3 flex flex-column row-gap-1 card-body js-panel-toggle">

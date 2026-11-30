@@ -4,7 +4,7 @@ window.botonesToolbarConfig = [{
     id: 'producto-boton-nuevo',
     icon: 'vf-ic_fluent_add_24_filled',
     onClick: (e, $btn) => {
-        window.location.href="nuevo.producto.php"
+        window.location.href="borradores.productos.php"
     }
 },
 {

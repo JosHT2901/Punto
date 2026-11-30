@@ -107,6 +107,7 @@ function CargarCategorias() {
         Obtener_Categorias_API(window.pagina, window.registrosPorPagina, filtros, orden)
             .then(response => {
                 OcultarCargando();
+                console.log(response)
                 if (response && response.ok) {
                     const listaDatos = response.data?.datos || [];
 
@@ -154,22 +155,33 @@ function CargarCategorias() {
                         $("#contador-total").text(`${listaDatos.length} categoría${listaDatos.length > 1 ? 's' : ''}`);
 
                         if (window.CardTemplateService) {
-                            CardTemplateService.render("#contenedor-tarjetas", listaDatos, {
+                            const datosTarjetas = listaDatos.map(categoria => {
+                                const totalProd = Number(categoria.total_productos ?? categoria.cantidad_productos ?? 0);
+                                return {
+                                    ...categoria,
+                                    badge_productos: `${totalProd} producto${totalProd === 1 ? '' : 's'} activo${totalProd === 1 ? '' : 's'}`
+                                };
+                            });
+                        
+                            CardTemplateService.render("#contenedor-tarjetas", datosTarjetas, {
                                 idKey: 'ID',
+                                badgeKey: 'badge_productos',
                                 tituloKey: 'Nombre',
                                 permisoOpciones: window.permiso_editar || window.permiso_eliminar,
                                 callbackOpciones: 'AbrirMenuOpcionesCategoria(event, ${ID}, this)',
                                 configuracionCampos: [
                                     { label: 'Registrada', columna: 'Fecha_Registro' },
-                                    { label: 'Última Actualización', columna: 'Ultima_Actualizacion' }
+                                    { label: 'Registrada por', columna: 'creado_por_usuario' },
+                                    { label: 'Última Actualización', columna: 'Ultima_Actualizacion' },
+                                    { label: 'Actualizada por', columna: 'actualizado_por_usuario' },
                                 ],
-                                // 🌟 Se integrará automáticamente dentro del acordeón de cada categoría
+                                // Se integrará automáticamente dentro del acordeón de cada categoría
                                 renderHtmlExtra: (categoria) => {
                                     if (!categoria.atributos || !Array.isArray(categoria.atributos) || categoria.atributos.length === 0) {
                                         return `
                                             <div class="mt-3 pt-3 border-top border-light">
-                                                <span class="fs-1 fw-700 text-uppercase letter-spacing-1 text-slate-400 block mb-1">Atributos asociados</span>
-                                                <p class="fs-2 text-slate-500 italic">No hay atributos registrados para esta categoría.</p>
+                                                <span class="fs-2 fw-700 text-uppercase letter-spacing-1 text-slate-400 block mb-1">Atributos asociados</span>
+                                                <p class="fs-3 text-slate-500 italic">No hay atributos registrados para esta categoría.</p>
                                             </div>
                                         `;
                                     }
@@ -179,16 +191,16 @@ function CargarCategorias() {
                                         const tipoAttr = attr.Tipo_Dato || attr.tipo || 'texto';
                         
                                         return `
-                                            <span class="inline-flex items-center gap-1 px-3 py-1 rounded-6 bg-brand-soft text-brand fs-2 fw-600 border border-brand-light mr-1.5 mb-1.5">
+                                            <span class="inline-flex items-center gap-1 px-3 py-1 rounded-6 bg-brand-soft text-brand fs-3 fw-600 border border-brand-light mr-2 mb-2">
                                                 <span>${nombreAttr}</span>
-                                                <small class="opacity-75 fs-1 uppercase">(${tipoAttr})</small>
+                                                <small class="opacity-75 fs-2 uppercase">(${tipoAttr})</small>
                                             </span>
                                         `;
                                     }).join('');
                         
                                     return `
                                         <div class="mt-3 pt-3 border-top border-light">
-                                            <span class="fs-1 fw-700 text-uppercase letter-spacing-1 text-slate-400 block mb-2">Atributos asociados (${categoria.atributos.length})</span>
+                                            <span class="fs-2 fw-700 text-uppercase letter-spacing-1 text-slate-400 block mb-2">Atributos asociados (${categoria.atributos.length})</span>
                                             <div class="flex flex-wrap gap-3 py-3">
                                                 ${listaBadgesAtributos}
                                             </div>
@@ -472,7 +484,7 @@ function ExportarCategoriasMasivas() {
     );  
 }
 
-async function Procesar_Archivo_Importar_Clientes(archivoSeleccionado) {
+async function Procesar_Archivo_Importar_Categorias(archivoSeleccionado) {
     try {
         console.log(archivoSeleccionado);
         const respuesta = await FileUploadService.subir(

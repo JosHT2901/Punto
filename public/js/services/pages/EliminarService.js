@@ -56,7 +56,7 @@ window.EliminarService = (() => {
             // 3. Mostrar modal de carga mientras se ejecuta la petición
             const textoCargando = options.textoCargando || (esMasivo ? 'Eliminando registros...' : 'Eliminando registro...');
             if (typeof MostrarCargando === 'function') {
-                MostrarCargando(textoCargando);
+                MostrarCargando(textoCargando,false);
             }
 
             // 4. Preparar los datos a enviar

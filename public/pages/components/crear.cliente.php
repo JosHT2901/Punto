@@ -5,7 +5,7 @@ $tituloPage = "Crear cliente";
 // 2. Activamos el búfer para capturar todo el HTML que escribamos abajo
 ob_start();
 ?>
-<form class="w-p-100 h-p-100 py-2 flex flex-column" id="form-gestion-cliente">
+<form class="w-p-100 h-p-100 p-2 flex flex-column" id="form-gestion-cliente">
     <div class="w-p-100 p-2 rounded-16 bg-brand flex text-white my-3">
         <div class=" flex-1 flex justify-start items-center fs-3 fw-600">
             <span>Código de cliente</span>
@@ -14,7 +14,7 @@ ob_start();
             <span id="crear-cliente-span-codigo">---</span>
         </div>
     </div>
-    <div class="w-p-100 flex flex-column js-wizard-container flex-1 min-w-0 ocultar-scroll">
+    <div class="w-p-100 flex flex-column js-wizard-container flex-1 min-w-0 ocultar-scroll p-1">
         <!-- Paso 1: Información básica -->
         <div class="w-p-100 my-2 bg-white rounded-8 box-sizing row-gap-1 p-3 card js-acordeon-container" id="form-crear-cliente-informacion-basica">
             <div class="w-p-100 text-blue-03618d fw-600 h-40 p-2 box-sizing bg-blue-03618d card-header js-header-toggle cursor-pointer">

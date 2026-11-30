@@ -5,7 +5,7 @@ $tituloPage = "Gestión de sucursales";
 // 2. Activamos el búfer para capturar todo el HTML que escribamos abajo
 ob_start();
 ?>
-<form class="w-p-100 h-p-100 py-2 flex flex-column" id="form-gestion-sucursal">
+<form class="w-p-100 h-p-100 p-2 flex flex-column" id="form-gestion-sucursal">
     <div class="w-p-100 flex flex-column js-wizard-container flex-1 min-w-0 ocultar-scroll">
 
         <!-- Paso 1: Información básica -->

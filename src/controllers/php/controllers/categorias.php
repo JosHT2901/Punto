@@ -37,7 +37,8 @@ $accionesPermitidas = [
     'deshabilitar_masivo_categorias'=>'Deshabilitar_Masivo_Categorias',
     'habilitar_masivo_categorias'=>'Habilitar_Masivo_Categorias',
     'exportar_categorias'=>'Exportar_Categorias',
-    'importar_categorias'=>'Importar_Categorias'
+    'importar_categorias'=>'Importar_Categorias',
+    'obtener_atributos_por_categorias'=>'Obtener_Atributos_Agrupados'
 ];
 
 // Ejecutar el despachador central

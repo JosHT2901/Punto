@@ -554,14 +554,40 @@ function Obtener_Sucursal_Por_Id(array $params = []): void {
 
 function Eliminar_Sucursal(array $params = []): void {
     try {
-        $id = $params['id'] ?? null;
+        if (session_status() === PHP_SESSION_NONE && !headers_sent()) {
+            @session_start();
+        }
+
+        $pdo = function_exists('Conexion') ? Conexion() : null;
+
+        $usuarioId = $_SESSION['usuario']['id']
+            ?? $_SESSION['usuario_id']
+            ?? $_SESSION['id_usuario']
+            ?? $_SESSION['ID']
+            ?? null;
+        $sesionId  = $_SESSION['sesion_id']
+            ?? $_SESSION['usuario']['sesion_id']
+            ?? $_SESSION['id_sesion']
+            ?? null;
+
+        if (empty($usuarioId)) {
+            JsonResponse::error("No hay una sesión activa. Por favor, inicia sesión nuevamente.", null, 401);
+            return;
+        }
+
+        if (function_exists('TienePermiso') && !TienePermiso($pdo, 'eliminar_sucursales')) {
+            JsonResponse::error("No cuentas con los permisos necesarios para eliminar sucursales.", "Permiso denegado", 403);
+            return;
+        }
+
+        $id = $params['id'] ?? $params['ID'] ?? $params['sucursal_id'] ?? null;
 
         if (!$id) {
             JsonResponse::error("El ID de la sucursal es obligatorio", "ID no proporcionado", 400);
             return;
         }
 
-        // 🌟 Validación de seguridad: Verificar si la sucursal a eliminar es la sucursal actual del usuario en sesión
+        // Validación de seguridad: Verificar si la sucursal a eliminar es la sucursal actual del usuario en sesión
         $sucursalActualSesion = $_SESSION['usuario']['sucursal_actual'] ?? null;
         if ($sucursalActualSesion && (int)$sucursalActualSesion === (int)$id) {
             JsonResponse::error("No puedes eliminar la sucursal actual en la que estás operando", "Acción no permitida", 400);
@@ -580,15 +606,9 @@ function Eliminar_Sucursal(array $params = []): void {
 
         $nombreSucursal = $sucursal['nombre'] ?? 'Desconocida';
 
-        // OPCIÓN A: Borrado Lógico (Recomendado para no romper relaciones con ventas, inventarios, etc.)
+        // Borrado lógico
         $sqlEliminar = "UPDATE sucursales SET activo = 0, ultima_modificacion = NOW() WHERE ID = :id";
-        
-        // Ejecutamos la consulta pasándole el parámetro de forma segura
         Consultar_PDO($sqlEliminar, ['id' => $id]);
-
-        // 🌟 Registro en la bitácora de auditoría
-        $usuarioId = $_SESSION['usuario']['id'] ?? null;
-        $sesionId  = $_SESSION['sesion_id'] ?? ($_SESSION['usuario']['sesion_id'] ?? null);
 
         if (function_exists('RegistrarBitacoraAccion')) {
             RegistrarBitacoraAccion(
@@ -603,23 +623,49 @@ function Eliminar_Sucursal(array $params = []): void {
             );
         }
 
-        // Retornamos la respuesta estandarizada de éxito
         JsonResponse::success("Sucursal eliminada correctamente", [
             'id' => $id
         ]);
 
     } catch (Throwable $e) {
-        // Registramos el error internamente
         error_log("Error crítico al eliminar la sucursal: " . $e->getMessage());
-        
-        // Retornamos una respuesta de error estandarizada
         JsonResponse::error("Ocurrió un error al intentar eliminar la sucursal", $e->getMessage(), 500);
     }
 }
 
 function Habilitar_Sucursal(array $params = []): void {
     try {
-        $id = $params['id'] ?? null;
+        if (session_status() === PHP_SESSION_NONE && !headers_sent()) {
+            @session_start();
+        }
+
+        $pdo = function_exists('Conexion') ? Conexion() : null;
+
+        $usuarioId = $_SESSION['usuario']['id']
+            ?? $_SESSION['usuario_id']
+            ?? $_SESSION['id_usuario']
+            ?? $_SESSION['ID']
+            ?? null;
+        $sesionId  = $_SESSION['sesion_id']
+            ?? $_SESSION['usuario']['sesion_id']
+            ?? $_SESSION['id_sesion']
+            ?? null;
+
+        if (empty($usuarioId)) {
+            JsonResponse::error("No hay una sesión activa. Por favor, inicia sesión nuevamente.", null, 401);
+            return;
+        }
+
+        if (function_exists('TienePermiso') && !TienePermiso($pdo, 'editar_sucursales')) {
+            JsonResponse::error("No cuentas con los permisos necesarios para habilitar sucursales.", "Permiso denegado", 403);
+            return;
+        }
+
+        if (isset($params['datos']) && is_array($params['datos'])) {
+            $params = array_merge($params, $params['datos']);
+        }
+
+        $id = $params['id'] ?? $params['ID'] ?? $params['sucursal_id'] ?? null;
 
         if (!$id) {
             JsonResponse::error("El ID de la sucursal es obligatorio", "ID no proporcionado", 400);
@@ -650,10 +696,7 @@ function Habilitar_Sucursal(array $params = []): void {
         $sqlHabilitar = "UPDATE sucursales SET activo = 1, ultima_modificacion = NOW() WHERE ID = :id";
         Consultar_PDO($sqlHabilitar, ['id' => $id]);
 
-        // 🌟 Registro en la bitácora de auditoría
-        $usuarioId = $_SESSION['usuario']['id'] ?? null;
-        $sesionId  = $_SESSION['sesion_id'] ?? ($_SESSION['usuario']['sesion_id'] ?? null);
-
+        // Registro en la bitácora de auditoría
         if (function_exists('RegistrarBitacoraAccion')) {
             RegistrarBitacoraAccion(
                 $usuarioId,
@@ -662,8 +705,8 @@ function Habilitar_Sucursal(array $params = []): void {
                 'HABILITAR',
                 $id,
                 "Habilitación de la sucursal '{$nombreSucursal}'.",
-                null,
-                ['id' => $id, 'nombre' => $nombreSucursal]
+                $sucursal,
+                ['id' => $id, 'nombre' => $nombreSucursal, 'activo' => 1]
             );
         }
 
@@ -675,48 +718,44 @@ function Habilitar_Sucursal(array $params = []): void {
     } catch (Throwable $e) {
         // Registramos el error internamente
         error_log("Error crítico al habilitar la sucursal: " . $e->getMessage());
-        
+
         // Retornamos una respuesta de error estandarizada
         JsonResponse::error("Ocurrió un error al intentar habilitar la sucursal", $e->getMessage(), 500);
     }
 }
 
 
-function Importar_Sucursales(array $datosCrudos): void {
+function Importar_Sucursales(array $datosCrudos = []): void {
     try {
-        // 1. Asegurar sesión activa
         if (session_status() === PHP_SESSION_NONE) {
             session_start();
         }
 
-        // 2. Obtener PDO
         $pdo = Conexion();
 
-        // 3. Validar sesión e ID de usuario
-        $usuarioId = $_SESSION['usuario']['id'] ?? ($_SESSION['usuario_id'] ?? ($_SESSION['id_usuario'] ?? 0));
+        $usuarioId =$_SESSION['usuario']['id'] ?? ($_SESSION['usuario_id'] ?? ($_SESSION['id_usuario'] ?? 0));
         if (empty($usuarioId)) {
             JsonResponse::error('No hay una sesión activa para realizar esta acción.', null, 401);
+            return;
         }
 
-        // 4. Validar permiso estrictamente para creación ('crear_sucursales')
         if (!TienePermiso($pdo, 'crear_sucursales')) {
             JsonResponse::error('No cuentas con los permisos necesarios para realizar esta acción.', null, 403);
+            return;
         }
 
-        // --- NORMALIZACIÓN DE ENTRADA DE ARCHIVOS ---
         $archivosFiles = $datosCrudos['archivos'] ?? ($_FILES ?? []);
         $archivosAProcesar = [];
 
-        foreach ($archivosFiles as $key => $fileData) {
+        foreach ($archivosFiles as$fileData) {
             if (is_array($fileData) && isset($fileData['name'])) {
                 if (!is_array($fileData['name'])) {
                     if ($fileData['error'] === UPLOAD_ERR_OK) {
-                        $archivosAProcesar[] = $fileData;
+                        $archivosAProcesar[] =$fileData;
                     }
                 } else {
-                    foreach ($fileData['name'] as $idx => $name) {
-                        if ($fileData['error'][$idx] === UPLOAD_ERR_OK) {
-                            $archivosAProcesar[] = [
+                    foreach ($fileData['name'] as $idx =>$name) {
+                        if ($fileData['error'][$idx] === UPLOAD_ERR_OK) {$archivosAProcesar[] = [
                                 'name'     => $fileData['name'][$idx],
                                 'type'     => $fileData['type'][$idx],
                                 'tmp_name' => $fileData['tmp_name'][$idx],
@@ -731,25 +770,37 @@ function Importar_Sucursales(array $datosCrudos): void {
 
         if (empty($archivosAProcesar)) {
             JsonResponse::error('No se ha recibido ningún archivo válido para procesar.', null, 400);
+            return;
         }
 
-        $processed = [];
-        $failed = [];
-        $sesionId = $_SESSION['sesion_id'] ?? ($_SESSION['id_sesion'] ?? null);
+        $processed = [];$failed = [];
+        $nombresProcesadosEnLote = [];$sesionId = $_SESSION['sesion_id'] ?? ($_SESSION['id_sesion'] ?? null);
 
         $tiposPermitidosEnum = ['TIENDA', 'BODEGA', 'MATRIZ', 'CEDIS', 'OFICINA'];
 
-        // Procesar cada archivo recibido
-        foreach ($archivosAProcesar as $archivo) {
-            $nombreOriginal = $archivo['name'];
-            $tmpPath = $archivo['tmp_name'];
+        $stmtCheck =$pdo->prepare("SELECT COUNT(*) FROM sucursales WHERE UPPER(TRIM(nombre)) = UPPER(TRIM(:nombre))");
+        $stmtInsert =$pdo->prepare("
+            INSERT INTO sucursales (
+                nombre, tipo, calle, numero_exterior, numero_interior,
+                localidad, municipio, entidad_federativa, codigo_postal,
+                telefono, telefono_adicional, whatsapp, activo,
+                fecha_creacion, ultima_modificacion
+            ) VALUES (
+                :nombre, :tipo, :calle, :num_ext, :num_int,
+                :localidad, :municipio, :entidad, :codigo_postal,
+                :telefono, :telefono_add, :whatsapp, 1,
+                NOW(), NOW()
+            )
+        ");
+
+        foreach ($archivosAProcesar as$archivo) {
+            $nombreOriginal =$archivo['name'];
+            $tmpPath =$archivo['tmp_name'];
             $extension = strtolower(pathinfo($nombreOriginal, PATHINFO_EXTENSION));
 
-            $formatosPermitidos = ['xlsx', 'xls', 'csv'];
-            if (!in_array($extension, $formatosPermitidos)) {
-                $failed[] = [
+            if (!in_array($extension, ['xlsx', 'xls', 'csv'], true)) {$failed[] = [
                     "id"     => $nombreOriginal,
-                    "nombre" => $nombreOriginal,
+                    "nombre" => mb_strtoupper($nombreOriginal, 'UTF-8'),
                     "reason" => "El formato del archivo (.$extension) no está permitido para importación masiva."
                 ];
                 continue;
@@ -760,80 +811,74 @@ function Importar_Sucursales(array $datosCrudos): void {
                 $filasDatos = [];
 
                 if ($extension === 'csv') {
-                    if (($gestor = fopen($tmpPath, "r")) !== FALSE) {
+                    if (($gestor = fopen($tmpPath, "r")) !== false) {
                         $filaNum = 0;
-                        while (($datosFila = fgetcsv($gestor, 1000, ",")) !== FALSE) {
+                        while (($datosFila = fgetcsv($gestor, 2000, ",")) !== false) {
                             $filaNum++;
-                            if ($filaNum === 1) continue; // Omitir cabecera
-                            if (empty(array_filter($datosFila))) continue;
-                            $filasDatos[] = $datosFila;
+                            if ($filaNum === 1) continue;
+                            if (empty(array_filter($datosFila, fn($v) => trim((string)$v) !== ''))) continue;
+                            $filasDatos[] = [
+                                'fila' => $filaNum,
+                                'cols' => $datosFila
+                            ];
                         }
                         fclose($gestor);
                     }
-                } elseif (in_array($extension, ['xlsx', 'xls'])) {
-                    if (class_exists('\PhpOffice\PhpSpreadsheet\IOFactory')) {
-                        $spreadsheet = \PhpOffice\PhpSpreadsheet\IOFactory::load($tmpPath);
-                        $sheet = $spreadsheet->getSheetByName('Plantilla Importación') ?? $spreadsheet->getActiveSheet();
-                        $filasTotales = $sheet->toArray();
-                        
-                        foreach ($filasTotales as $idx => $datosFila) {
-                            if ($idx < 1) continue; // Omitir cabecera de la plantilla
-                            if (empty(array_filter($datosFila))) continue;
-                            $filasDatos[] = $datosFila;
-                        }
-                    } else {
+                } else {
+                    if (!class_exists('\PhpOffice\PhpSpreadsheet\IOFactory')) {
                         throw new Exception("La librería phpspreadsheet no está disponible en el servidor.");
+                    }
+                    $spreadsheet = \PhpOffice\PhpSpreadsheet\IOFactory::load($tmpPath);$sheet = $spreadsheet->getSheetByName('Plantilla Importación') ?? $spreadsheet->getActiveSheet();
+                    $filasTotales =$sheet->toArray();
+
+                    foreach ($filasTotales as $idx =>$datosFila) {
+                        $filaReal =$idx + 1;
+                        if ($filaReal === 1) continue;
+                        if (empty(array_filter($datosFila, fn($v) => trim((string)$v) !== ''))) continue;
+                        $filasDatos[] = [
+                            'fila' => $filaReal,
+                            'cols' => $datosFila
+                        ];
                     }
                 }
 
-                $stmtInsert = $pdo->prepare("
-                    INSERT INTO sucursales (
-                        nombre, tipo, calle, numero_exterior, numero_interior,
-                        localidad, municipio, entidad_federativa, codigo_postal,
-                        telefono, telefono_adicional, whatsapp, activo, 
-                        fecha_creacion, ultima_modificacion
-                    ) VALUES (
-                        :nombre, :tipo, :calle, :num_ext, :num_int,
-                        :localidad, :municipio, :entidad, :codigo_postal,
-                        :telefono, :telefono_add, :whatsapp, 1,
-                        NOW(), NOW()
-                    )
-                ");
+                foreach ($filasDatos as$item) {
+                    $filaReal =$item['fila'];
+                    $fila     =$item['cols'];
 
-                foreach ($filasDatos as $numFila => $fila) {
-                    // Conversión a mayúsculas para todos los campos de texto
-                    $nombre           = mb_strtoupper(trim($fila[0] ?? ''), 'UTF-8');
-                    $tipoBruto        = mb_strtoupper(trim($fila[1] ?? 'TIENDA'), 'UTF-8');
-                    $calle            = mb_strtoupper(trim($fila[2] ?? ''), 'UTF-8');
-                    $numExt           = mb_strtoupper(trim($fila[3] ?? ''), 'UTF-8');
-                    $numInt           = mb_strtoupper(trim($fila[4] ?? ''), 'UTF-8');
-                    $localidad        = mb_strtoupper(trim($fila[5] ?? ''), 'UTF-8');
-                    $municipio        = mb_strtoupper(trim($fila[6] ?? ''), 'UTF-8');
-                    $entidad          = mb_strtoupper(trim($fila[7] ?? ''), 'UTF-8');
-                    $codigoPostal     = trim($fila[8] ?? '');
-                    $telefono         = trim($fila[9] ?? '');
-                    $telefonoAdd      = trim($fila[10] ?? '');
-                    $whatsapp         = trim($fila[11] ?? '');
+                    $nombre       = mb_strtoupper(trim((string)($fila[0] ?? '')), 'UTF-8');
+                    $tipoBruto    = mb_strtoupper(trim((string)($fila[1] ?? 'TIENDA')), 'UTF-8');
+                    $calle        = mb_strtoupper(trim((string)($fila[2] ?? '')), 'UTF-8');
+                    $numExt       = mb_strtoupper(trim((string)($fila[3] ?? '')), 'UTF-8');
+                    $numInt       = mb_strtoupper(trim((string)($fila[4] ?? '')), 'UTF-8');
+                    $localidad    = mb_strtoupper(trim((string)($fila[5] ?? '')), 'UTF-8');
+                    $municipio    = mb_strtoupper(trim((string)($fila[6] ?? '')), 'UTF-8');
+                    $entidad      = mb_strtoupper(trim((string)($fila[7] ?? '')), 'UTF-8');
+                    $codigoPostal = trim((string)($fila[8] ?? ''));
+                    $telefono     = trim((string)($fila[9] ?? ''));
+                    $telefonoAdd  = trim((string)($fila[10] ?? ''));
+                    $whatsapp     = trim((string)($fila[11] ?? ''));
 
-                    // 1. Validar campo obligatorio: Nombre
-                    if (empty($nombre)) {
-                        $failed[] = [
+                    if ($nombre === '') {$failed[] = [
                             "id"     => "---",
-                            "nombre" => "Sucursal en fila #" . ($numFila + 2),
+                            "nombre" => "SUCURSAL EN FILA #" . $filaReal,
                             "reason" => "El registro carece del nombre obligatorio de la sucursal."
                         ];
-                        continue; 
+                        continue;
                     }
 
-                    // 2. Normalizar y validar Tipo (ENUM)
-                    $tipo = in_array($tipoBruto, $tiposPermitidosEnum) ? $tipoBruto : 'TIENDA';
+                    if (isset($nombresProcesadosEnLote[$nombre])) {$failed[] = [
+                            "id"     => "---",
+                            "nombre" => $nombre,
+                            "reason" => "Registro repetido en la importación (ya procesado en fila #" . $nombresProcesadosEnLote[$nombre] . ")."
+                        ];
+                        continue;
+                    }
 
-                    // 3. Validar duplicado por Nombre
-                    $stmtCheck = $pdo->prepare("SELECT COUNT(*) FROM sucursales WHERE LOWER(nombre) = LOWER(:nombre)");
-                    $stmtCheck->execute([':nombre' => $nombre]);
+                    $tipo = in_array($tipoBruto, $tiposPermitidosEnum, true) ?$tipoBruto : 'TIENDA';
 
-                    if ($stmtCheck->fetchColumn() > 0) {
-                        $failed[] = [
+                    $stmtCheck->execute([':nombre' =>$nombre]);
+                    if ((int)$stmtCheck->fetchColumn() > 0) {$failed[] = [
                             "id"     => "---",
                             "nombre" => $nombre,
                             "reason" => "Ya existe una sucursal registrada con el mismo nombre."
@@ -841,23 +886,22 @@ function Importar_Sucursales(array $datosCrudos): void {
                         continue;
                     }
 
-                    // 4. Insertar la sucursal (activo se fuerza siempre como 1)
                     $stmtInsert->execute([
                         ':nombre'        => $nombre,
                         ':tipo'          => $tipo,
-                        ':calle'         => !empty($calle) ? $calle : null,
-                        ':num_ext'       => !empty($numExt) ? $numExt : null,
-                        ':num_int'       => !empty($numInt) ? $numInt : null,
-                        ':localidad'     => !empty($localidad) ? $localidad : null,
-                        ':municipio'     => !empty($municipio) ? $municipio : null,
-                        ':entidad'       => !empty($entidad) ? $entidad : null,
-                        ':codigo_postal' => !empty($codigoPostal) ? $codigoPostal : null,
-                        ':telefono'      => !empty($telefono) ? $telefono : null,
-                        ':telefono_add'  => !empty($telefonoAdd) ? $telefonoAdd : null,
-                        ':whatsapp'      => !empty($whatsapp) ? $whatsapp : null
+                        ':calle'         => $calle !== '' ?$calle : null,
+                        ':num_ext'       => $numExt !== '' ?$numExt : null,
+                        ':num_int'       => $numInt !== '' ?$numInt : null,
+                        ':localidad'     => $localidad !== '' ?$localidad : null,
+                        ':municipio'     => $municipio !== '' ?$municipio : null,
+                        ':entidad'       => $entidad !== '' ?$entidad : null,
+                        ':codigo_postal' => $codigoPostal !== '' ?$codigoPostal : null,
+                        ':telefono'      => $telefono !== '' ?$telefono : null,
+                        ':telefono_add'  => $telefonoAdd !== '' ?$telefonoAdd : null,
+                        ':whatsapp'      => $whatsapp !== '' ?$whatsapp : null
                     ]);
 
-                    $nuevaSucursalId = $pdo->lastInsertId();
+                    $nuevaSucursalId = (int)$pdo->lastInsertId();$nombresProcesadosEnLote[$nombre] =$filaReal;
 
                     $processed[] = [
                         "id"     => $nuevaSucursalId,
@@ -867,24 +911,20 @@ function Importar_Sucursales(array $datosCrudos): void {
                 }
 
                 $pdo->commit();
-
             } catch (Throwable $ex) {
-                if ($pdo->inTransaction()) {
-                    $pdo->rollBack();
+                if ($pdo->inTransaction()) {$pdo->rollBack();
                 }
                 $failed[] = [
                     "id"     => $nombreOriginal,
-                    "nombre" => "archivo: $nombreOriginal",
+                    "nombre" => mb_strtoupper("archivo: $nombreOriginal", 'UTF-8'),
                     "reason" => strtolower($ex->getMessage())
                 ];
             }
         }
 
-        // Registrar en bitácora de auditoría
         if (function_exists('RegistrarBitacoraAccion')) {
             RegistrarBitacoraAccion(
-                $usuarioId,
-                $sesionId,
+                $usuarioId,$sesionId,
                 'SUCURSALES',
                 'IMPORTAR_MASIVO',
                 null,
@@ -894,12 +934,9 @@ function Importar_Sucursales(array $datosCrudos): void {
             );
         }
 
-        // Estructura de respuesta estandarizada para Procesar_Resumen
-        $totalProcesados = count($processed);
-        $totalFallidos = count($failed);
-        $totalGeneral = $totalProcesados + $totalFallidos;
+        $totalProcesados = count($processed);$totalFallidos = count($failed);$totalGeneral = $totalProcesados +$totalFallidos;
 
-        $dataRespuesta = [
+        JsonResponse::success("Sucursales importadas correctamente.", [
             "stats" => [
                 "total"   => $totalGeneral,
                 "success" => $totalProcesados,
@@ -909,11 +946,10 @@ function Importar_Sucursales(array $datosCrudos): void {
                 "processed" => $processed,
                 "failed"    => $failed
             ]
-        ];
-
-        JsonResponse::success("Sucursales importadas correctamente.", $dataRespuesta, 200);
-
+        ], 200);
     } catch (Throwable $e) {
+        if (isset($pdo) && $pdo->inTransaction()) {$pdo->rollBack();
+        }
         error_log("Error crítico al importar sucursales masivas: " . $e->getMessage());
         JsonResponse::error('Ocurrió un error inesperado al procesar la importación masiva: ' . strtolower($e->getMessage()), null, 500);
     }

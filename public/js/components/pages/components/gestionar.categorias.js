@@ -270,7 +270,7 @@ $(document).on('click', '#btn-eliminar-atributos-seleccionados', async function 
     });
 });
 
-$(document).on('click', '#btn-guardar-categoria', function (e) {
+$(document).on('click', '#btn-guardar', function (e) {
     e.preventDefault();
 
     // Validamos el nombre de la categoría usando el input especificado

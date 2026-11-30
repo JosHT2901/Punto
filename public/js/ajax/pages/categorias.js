@@ -170,7 +170,7 @@ async function Habilitar_Categoria_AJAX(id)
         OcultarCargando();
 
         if (respuesta && respuesta.ok) {
-            MostrarMensaje(respuesta.mensaje || 'Categoría deshabilitada correctamente.', true, false, false);
+            MostrarMensaje(respuesta.mensaje || 'Categoría habilitada correctamente.', true, false, false);
             
             // Recargamos la vista o actualizamos la tabla según tu lógica
             setTimeout(() => {

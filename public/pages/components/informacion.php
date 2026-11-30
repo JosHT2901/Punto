@@ -53,7 +53,7 @@ ob_start();
             <div class="h-40 flex rounded-md bg-success-soft justify-center items-center fw-600 text-success shrink-0 mb-1">
                 <span>Procesados</span>
             </div>
-            <div class="flex-1 overflow-auto custom-scroll" id="procesados-lista" style="max-height:200px">
+            <div class="flex-1 overflow-auto custom-scroll" id="procesados-lista" style="max-height:150px">
             
             </div>
         </div>
@@ -63,7 +63,7 @@ ob_start();
             <div class="h-40 flex rounded-md bg-warning-soft justify-center items-center fw-600 text-warning shrink-0 mb-1">
                 <span>Errores</span>
             </div>
-            <div class="flex-1 overflow-auto custom-scroll" id="errores-lista" style="max-height:200px">
+            <div class="flex-1 overflow-auto custom-scroll" id="errores-lista" style="max-height:150px">
                
             </div>
         </div>

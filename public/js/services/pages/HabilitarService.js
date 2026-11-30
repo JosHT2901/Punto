@@ -3,13 +3,32 @@
 ============================================= */
 window.HabilitarService = (() => {
 
+    const abrirIframeDetalle = (response, options = {}) => {
+        if (typeof CrearVentanaIframe !== 'function') return;
+
+        CrearVentanaIframe(
+            options.tituloIframe || 'información del proceso',
+            options.urlIframe || '../components/informacion.php',
+            options.anchoIframe || '620px',
+            true,
+            true,
+            function (iframeElement) {
+                if ($.messenger && typeof $.messenger.send === 'function') {
+                    $.messenger.send(iframeElement, 'informacion', response);
+                }
+            }
+        );
+    };
+
     const ejecutar = async (url, accion, ids, options = {}) => {
         try {
             // 1. Normalizar los IDs a un arreglo plano y limpio
             let idsArray = [];
             if (Array.isArray(ids)) {
-                idsArray = ids;
-            } else if (ids !== null && ids !== undefined && ids !== '') {
+                idsArray = ids
+                    .flat(Infinity)
+                    .filter(id => id !== null && id !== undefined && String(id).trim() !== '');
+            } else if (ids !== null && ids !== undefined && String(ids).trim() !== '') {
                 idsArray = [ids];
             }
 
@@ -24,11 +43,11 @@ window.HabilitarService = (() => {
             const esMasivo = total > 1;
 
             const tituloConfirmacion = options.titulo || 'Confirmar habilitación';
-            const mensajeConfirmacion = options.mensaje || (!esMasivo 
-                ? '¿Deseas habilitar este elemento seleccionado?' 
+            const mensajeConfirmacion = options.mensaje || (!esMasivo
+                ? '¿Deseas habilitar este elemento seleccionado?'
                 : `¿Deseas habilitar los ${total} elementos seleccionados?`);
 
-            // 2. Mostrar la pregunta utilizando la modal personalizada con Promesa
+            // 2. Confirmación con MostrarPregunta
             const confirmado = await MostrarPregunta({
                 titulo: tituloConfirmacion,
                 texto: mensajeConfirmacion,
@@ -43,13 +62,14 @@ window.HabilitarService = (() => {
                 return { ok: false, mensaje: 'Acción cancelada por el usuario' };
             }
 
-            // 3. Mostrar modal de carga
+            // 3. Mostrar indicador/modal de carga
             const textoCargando = options.textoCargando || (esMasivo ? 'Habilitando registros...' : 'Habilitando registro...');
+            const transparenciaCarga = options.transparenciaCarga ?? false;
             if (typeof MostrarCargando === 'function') {
-                MostrarCargando(textoCargando);
+                MostrarCargando(textoCargando, transparenciaCarga);
             }
 
-            // 4. Preparar los datos
+            // 4. Preparar payload
             const payload = Object.assign({}, options.extraData || {}, {
                 accion: accion,
                 ids: idsArray,
@@ -73,9 +93,26 @@ window.HabilitarService = (() => {
                 if (typeof MostrarMensaje === 'function') {
                     MostrarMensaje(response.mensaje || 'Elementos habilitados correctamente.', true, false, false);
                 }
+
                 if (typeof options.onSuccess === 'function') {
                     options.onSuccess(response);
                 }
+
+                const debeMostrarIframe = options.mostrarIframe ?? esMasivo;
+
+                if (debeMostrarIframe && typeof CrearVentanaIframe === 'function') {
+                    // Si hay un modal abierto (como el de pregunta), cerrarlo primero y abrir el iframe al terminar
+                    if (typeof ModalAPI !== 'undefined' && typeof ModalAPI.estaAbierto === 'function' && ModalAPI.estaAbierto()) {
+                        ModalAPI.cerrar(() => {
+                            setTimeout(() => abrirIframeDetalle(response, options), 120);
+                        });
+                    } else {
+                        setTimeout(() => abrirIframeDetalle(response, options), 150);
+                    }
+                } else if (typeof ModalAPI !== 'undefined' && typeof ModalAPI.cerrar === 'function') {
+                    ModalAPI.cerrar();
+                }
+
                 return response;
             } else {
                 const errorMsg = response?.mensaje || 'No se pudieron completar los cambios.';
@@ -93,14 +130,13 @@ window.HabilitarService = (() => {
             }
 
             const errorMsg = error?.mensaje || error?.responseText || 'Ocurrió un error inesperado en el servidor.';
-            
-            // Usamos MostrarAlerta de forma limpia sin interferir con ModalAPI prematuramente
+
             if (typeof MostrarAlerta === 'function') {
                 MostrarAlerta(errorMsg, 250, false);
             } else if (typeof MostrarMensaje === 'function') {
                 MostrarMensaje(errorMsg, false, false, false);
             }
-            
+
             throw error;
         }
     };

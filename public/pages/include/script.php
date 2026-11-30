@@ -38,11 +38,12 @@
 <script src="../../../public/js/services/UrlStateSyncService.js"></script>
 <script src="../../../public/js/services/DragDropService.js"></script>
 <script src="../../../public/js/services/ondaLoader.js"></script>
-
+<script src="../../../public/js/services/ContadorCaracteres.js"></script>
 <script src="../../../public/js/config/ui.config.js"></script>
 <script src="../../../public/js/services/FileIconService.js"></script>
 <script src="../../../public/js/services/FileUploadService.js"></script>
 <script src="../../../public/js/services/Recortador.js"></script>
+<script src="../../../public/js/services/buscador.productos.js"></script>
 
 <script src="../../../public/js/services/pages/EliminarService.js"></script>
 <script src="../../../public/js/services/pages/HabilitarService.js"></script>

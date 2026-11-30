@@ -1,7 +1,6 @@
 <?php
 // 1. Definimos el título de la pestaña
 $tituloPage = "Gestionar categorías";
-$mostrarBotonGuardar=false;
 // 2. Activamos el búfer para capturar todo el HTML
 ob_start();
 ?>
@@ -75,11 +74,6 @@ ob_start();
                     <!-- Las tarjetas se generan dinámicamente con JS -->
                 </div>
             </div>
-        </div>
-
-        <!-- Botón de Guardar Final -->
-        <div class="p-2 bg-gray-200 flex justify-end items-center mt-auto rounded-8">
-            <button  class="btn btn-primary fw-600" id="btn-guardar-categoria">Guardar Categoría</button>
         </div>
     </div>
 </form>

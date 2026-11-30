@@ -7,31 +7,31 @@
  */
 function Obtener_Esquemas_Fiscales(): array {
     try {
-        $sql = "SELECT 
-                    id, 
-                    nombre, 
-                    tasa_iva, 
-                    tasa_ieps, 
-                    ieps_cuota_litro, 
-                    ieps_cuota_unidad, 
-                    retencion_isr, 
-                    retencion_iva, 
-                    estado, 
-                    fecha_alta, 
-                    fecha_modificacion, 
-                    creado_por, 
-                    modificado_por 
-                FROM impuestos_esquemas 
+        $sql = "SELECT
+                    `ID` AS id,
+                    nombre,
+                    tasa_iva,
+                    tasa_ieps,
+                    ieps_cuota_litro,
+                    ieps_cuota_unidad,
+                    retencion_isr,
+                    retencion_iva,
+                    estado,
+                    fecha_alta,
+                    fecha_modificacion,
+                    creado_por,
+                    modificado_por
+                FROM impuestos_esquemas
+                WHERE estado = :estado
                 ORDER BY id DESC";
 
-        // Delegamos la ejecución a nuestro helper robusto Consultar_PDO
-        $esquemas = Consultar_PDO($sql);
+        $esquemas = Consultar_PDO($sql, [
+            ':estado' => 'activo'
+        ]);
 
-        // Verificamos que el resultado sea un arreglo válido
         return is_array($esquemas) ? $esquemas : [];
 
     } catch (Throwable $e) {
-        // Registramos el error internamente y retornamos un array vacío para no romper la interfaz
         error_log("Error crítico al obtener esquemas fiscales: " . $e->getMessage());
         return [];
     }
