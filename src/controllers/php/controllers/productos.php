@@ -11,7 +11,6 @@ declare(strict_types=1);
 // header('Content-Type: application/json; charset=UTF-8');
 require_once __DIR__ . '/../main/controller.php';
 require_once __DIR__ . '/../models/productos.php';
-require_once __DIR__ . '/../models/registrar.producto.php';
 
 // Validar estrictamente que la petición sea por POST (seguridad básica para AJAX)
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
@@ -29,7 +28,6 @@ $accion = trim($_POST['accion'] ?? '');
 // Mapeo de acciones permitidas
 $accionesPermitidas = [
     'obtener_codigos_productos'         => 'Obtener_Codigos_Productos',
-    'guardar_borrador_producto'=>'Guardar_Borrador_Producto',
     'obtener_detalle_borrador'=>'Obtener_Detalle_Borrador',
     'obtener_borradores_usuario'=>'Obtener_Borradores_Usuario',
     'eliminar_borrador'=>'Eliminar_Borrador',

@@ -1,59 +1,3 @@
-function Sincronizar_Estado_Basicos() {
-    const nombre = String($('#producto-input-nombre').val() || '').trim().toUpperCase();
-    const descripcion = String($('#producto-textarea-descripcion').val() || '').trim().toUpperCase();
-
-    let categoriaId = '';
-    if (window.CustomSelect && typeof window.CustomSelect.getValue === 'function') {
-        categoriaId = String(window.CustomSelect.getValue('#select-categoria') ?? '').trim();
-    }
-    if (!categoriaId) {
-        categoriaId = String($('#select-categoria').attr('data-value') ?? $('#select-categoria').val() ?? '').trim();
-    }
-
-    let marcaId = '';
-    if (window.CustomSelect && typeof window.CustomSelect.getValue === 'function') {
-        marcaId = String(window.CustomSelect.getValue('#select-marca') ?? '').trim();
-    }
-    if (!marcaId) {
-        marcaId = String($('#select-marca').attr('data-value') ?? $('#select-marca').val() ?? '').trim();
-    }
-
-    const listaCategorias = Array.isArray(window.categorias) ? window.categorias : [];
-    const catEncontrada = listaCategorias.find((c, idx) =>
-        String(c?.ID ?? c?.id ?? idx) === categoriaId || String(idx) === categoriaId
-    );
-    const categoriaRealId = catEncontrada?.ID ?? catEncontrada?.id ?? (categoriaId !== '' ? categoriaId : null);
-
-    const listaMarcas = Array.isArray(window.marcas) ? window.marcas : [];
-    const marcaEncontrada = listaMarcas.find((m) => String(m?.ID ?? m?.id ?? '') === marcaId);
-    const marcaRealId = marcaEncontrada?.ID ?? marcaEncontrada?.id ?? (marcaId !== '' ? marcaId : null);
-
-    const estadoBasicos = {
-        nombre,
-        descripcion,
-        categoria_id: categoriaRealId,
-        marca_id: marcaRealId
-    };
-
-    window.nombre = nombre;
-    window.descripcion = descripcion;
-    window.categoria_seleccionada = categoriaRealId;
-    window.marca_seleccionada = marcaRealId;
-
-    window._estadoBorradorPayload = window._estadoBorradorPayload || {};
-    window._estadoBorradorPayload.basicos = { ...estadoBasicos };
-
-    if (window.datos && typeof window.datos === 'object') {
-        window.datos.nombre = nombre;
-        window.datos.descripcion = descripcion;
-        window.datos.basicos = {
-            ...(window.datos.basicos && typeof window.datos.basicos === 'object' ? window.datos.basicos : {}),
-            ...estadoBasicos
-        };
-    }
-
-    return estadoBasicos;
-}
 
 function Eventos_Pagina_Nombre() {
     if (typeof ContadorCaracteresService?.vincular === 'function') {
@@ -86,7 +30,7 @@ function Eventos_Pagina_Nombre() {
                 }
                 const nuevaMarcaId = data.id ?? data.ID ?? data.data?.id ?? data.data?.ID ?? null;
                 Pintar_Select_Marca(nuevaMarcaId);
-                Sincronizar_Estado_Basicos();
+                
             }
         });
     }
@@ -104,7 +48,7 @@ function Eventos_Pagina_Nombre() {
                     this.setSelectionRange(start, end);
                 }
             }
-            Sincronizar_Estado_Basicos();
+            
         });
 
     Pintar_Select_Categoria();
@@ -144,7 +88,7 @@ function Pintar_Select_Categoria(valorDeseado = null) {
                 ? (seleccionada.value ?? seleccionada.id ?? seleccionada)
                 : seleccionada;
             window.categoria_seleccionada = valor;
-            Sincronizar_Estado_Basicos();
+            
             if (typeof Eventos_Pagina_Atributos === 'function') {
                 Eventos_Pagina_Atributos();
             }
@@ -189,7 +133,7 @@ function Pintar_Select_Marca(valorDeseado = null) {
                 ? (seleccionada.value ?? seleccionada.id ?? seleccionada)
                 : seleccionada;
             window.marca_seleccionada = valor;
-            Sincronizar_Estado_Basicos();
+            
         }
     });
 
@@ -227,7 +171,5 @@ function Llenar_Datos_Informacion_Basica(basicosData = null) {
             window.CustomSelect.setValue('#select-marca', String(marcaId), false);
         }
     }
-
-    Sincronizar_Estado_Basicos();
     return true;
 }

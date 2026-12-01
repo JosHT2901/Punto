@@ -1,191 +1,215 @@
-/**
- * Valida uno por uno los campos del Paso 10 (#form-producto-existencias);
- * si todo está bien, sincroniza existencias y manda a llamar Guardar_Producto_Frontend
- * dejando el paso en 10 y sin avanzar al siguiente paso.
- * Regresa `true` si es válido y se guardó, o `false` si hay error.
- */
-async function Validar_Y_Guardar_Existencias(opciones = {}) {
+function Validacion_Existencias_Sucursales(opciones = {}) {
+    const $ = window.jQuery || jQuery;
     const {
-        avanzarPaso = false,
-        pasoDestino = 10,
-        silencioso = false,
-        guardarProducto = true,
-        archivos = null,
-        onProgress = null
-    } = opciones;
+        pasoActual = 11,
+        siguienteSeccionTimeline = null,
+        requerirCantidadPositiva = false
+    } = opciones || {};
 
+    const $seccion = $('#form-producto-existencias');
     const $contenedor = $('#contenedor-existencias-sucursales');
-    const $seccion = $contenedor.closest('#form-producto-existencias, .wizard-card, section, form, .js-acordeon-container');
-    const $scope = $seccion.length ? $seccion : $contenedor;
 
-    if (!$contenedor.length) return false;
-
-    $scope.find('.is-invalid, .input-error').removeClass('is-invalid input-error');
-    $scope.find('.error-produ-msg').hide().text('');
-
-    const alertarYMarcar = (mensaje, $campoError = null, $card = null) => {
-        if ($campoError && $campoError.length) {
-            $campoError.addClass('is-invalid input-error');
-            const $msg = ($card && $card.length)
-                ? $card.find('.error-produ-msg').first()
-                : $campoError.closest('.js-sucursal-existencia-card, .flex-column, .w-150').find('.error-produ-msg').first();
-
+    const mostrarErrorExistencias = (mensaje, $campo = null, $card = null) => {
+        if ($seccion.length) {
+            $seccion.find('.is-invalid, .input-error').removeClass('is-invalid input-error');
+            const $msg = $seccion.find('.error-produ-msg').first();
             if ($msg.length) {
                 $msg.text(mensaje).show();
             }
-
-            const el = $campoError.get(0);
+        }
+        if ($card && $card.length) {
+            $card.css('border-color', 'var(--danger-500, #dc2626)');
+        }
+        if ($campo && $campo.length) {
+            $campo.prop('disabled', false).addClass('is-invalid input-error');
+            const el = $campo.get(0);
             if (el && typeof el.scrollIntoView === 'function') {
                 el.scrollIntoView({ behavior: 'smooth', block: 'center' });
             }
-            $campoError.trigger('focus');
+            $campo.trigger('focus');
         }
-
-        if (!silencioso) {
-            if (typeof MostrarAlerta === 'function') {
-                MostrarAlerta(mensaje, 'error');
-            } else if (typeof MostrarMensaje === 'function') {
-                MostrarMensaje(mensaje, false, false, false);
-            } else {
-                console.warn(mensaje);
-            }
+        if (typeof MostrarAlerta === 'function') {
+            MostrarAlerta(mensaje, 250, false);
+        } else {
+            console.warn(mensaje);
         }
     };
 
-    const $tarjetas = $contenedor.find('.js-sucursal-existencia-card');
-    if (!$tarjetas.length) {
-        alertarYMarcar('No hay sucursales cargadas para capturar existencias iniciales.', $contenedor);
+    if ($seccion.length) {
+        $seccion.find('.is-invalid, .input-error').removeClass('is-invalid input-error');
+        $seccion.find('.error-produ-msg').hide().text('');
+    }
+
+    const $cards = $contenedor.length ? $contenedor.find('.js-existencia-sucursal-card') : $();
+    if (!$cards.length) {
+        mostrarErrorExistencias('No se encontraron sucursales configuradas para registrar existencias.');
         return false;
     }
 
-    const obtenerMapaFactores = () => {
-        const empaque = window._estadoBorradorPayload?.empaque || {};
-        const niveles = Array.isArray(empaque.niveles) ? empaque.niveles : [];
-        const mapa = new Map([['pieza', 1]]);
+    const empaqueLocal = typeof Obtener_Empaque_Local_Para_Existencias === 'function'
+        ? Obtener_Empaque_Local_Para_Existencias()
+        : null;
+    const presentaciones = typeof Obtener_Presentaciones_Existencias === 'function'
+        ? Obtener_Presentaciones_Existencias(empaqueLocal)
+        : [{ valor: 'PIEZA', piezas: 1, unidadBase: 'PIEZA' }];
+    const unidadBase = presentaciones[presentaciones.length - 1]?.unidadBase || 'PIEZA';
 
-        let acumulado = 1;
-        niveles
-            .slice()
-            .sort((a, b) => Number(a?.nivel ?? 0) - Number(b?.nivel ?? 0))
-            .forEach((niv, idx) => {
-                const nombreNivel = String(niv?.nombre || `NIVEL ${idx + 1}`).trim().toUpperCase();
-                const qtyNivel = Math.max(1, Number(niv?.cantidad) || 1);
-                const piezasTotal = Number(niv?.piezas_total);
+    const existenciasRecolectadas = [];
+    let algunaActiva = false;
+    let errorDetectado = false;
 
-                const factor = Number.isFinite(piezasTotal) && piezasTotal > 0
-                    ? piezasTotal
-                    : (acumulado * qtyNivel);
-
-                acumulado = factor;
-                const clave = nombreNivel.toLowerCase().replace(/\s+/g, '_');
-                if (clave) {
-                    mapa.set(clave, factor);
-                }
-            });
-
-        return mapa;
-    };
-
-    const mapaFactores = obtenerMapaFactores();
-    const existenciasPorId = {};
-    const listaExistencias = [];
-    let totalGeneralBase = 0;
-    let errorValidacion = false;
-
-    $tarjetas.each(function () {
-        if (errorValidacion) return;
+    $cards.each(function () {
+        if (errorDetectado) return;
 
         const $card = $(this);
-        const sid = String($card.data('sucursal-id') ?? '').trim();
-        const nombreSucursal = String($card.find('.js-sucursal-nombre').first().text() || '').trim();
-        const $inpCant = $card.find('.js-sucursal-existencia').first();
-        const rawStr = String($inpCant.val() ?? '').trim().replace(/,/g, '');
+        const sidRaw = String($card.attr('data-sucursal-id') ?? $card.data('sucursal-id') ?? '').trim();
+        if (!sidRaw) return;
 
-        if (rawStr === '' || rawStr === '.') {
-            errorValidacion = true;
-            alertarYMarcar(
-                `Captura una existencia válida (0 o mayor) para ${nombreSucursal || `sucursal ${sid}`}.`,
-                $inpCant,
-                $card
-            );
-            return;
+        const esActual = $card.attr('data-es-actual') === '1';
+        const $check = $card.find('.js-existencia-activa').first();
+        const activa = esActual
+            ? true
+            : ($check.is(':checkbox') ? Boolean($check.is(':checked')) : Boolean(Number($check.val()) === 1));
+
+        const nombre = String(
+            $card.find('.js-existencia-sucursal-nombre').first().text() ||
+            $card.attr('data-sucursal-nombre') ||
+            `Sucursal ${sidRaw}`
+        ).trim();
+
+        const $inputCant = $card.find('.js-existencia-cantidad').first();
+        const $selectPres = $card.find('.js-existencia-presentacion').first();
+
+        const rawCant = String($inputCant.val() ?? '').trim();
+        const presentacion = String($selectPres.val() || unidadBase).trim().toUpperCase();
+        const factor = typeof Obtener_Factor_Presentacion_Existencias === 'function'
+            ? Obtener_Factor_Presentacion_Existencias(presentacion, empaqueLocal)
+            : 1;
+
+        let cantNum = 0;
+
+        if (activa) {
+            algunaActiva = true;
+
+            if (requerirCantidadPositiva && rawCant === '') {
+                mostrarErrorExistencias(
+                    `Ingresa la cantidad inicial para "${nombre}".`,
+                    $inputCant,
+                    $card
+                );
+                errorDetectado = true;
+                return;
+            }
+
+            if (rawCant !== '') {
+                const parsed = Number(rawCant);
+                if (!Number.isFinite(parsed) || parsed < 0) {
+                    mostrarErrorExistencias(
+                        `La cantidad en "${nombre}" debe ser un número mayor o igual a 0.`,
+                        $inputCant,
+                        $card
+                    );
+                    errorDetectado = true;
+                    return;
+                }
+                if (requerirCantidadPositiva && parsed <= 0) {
+                    mostrarErrorExistencias(
+                        `La cantidad en "${nombre}" debe ser mayor a 0.`,
+                        $inputCant,
+                        $card
+                    );
+                    errorDetectado = true;
+                    return;
+                }
+                cantNum = parsed;
+            }
         }
 
-        const cantidadNum = parseFloat(rawStr);
-        if (!Number.isFinite(cantidadNum) || cantidadNum < 0) {
-            errorValidacion = true;
-            alertarYMarcar(
-                `La existencia inicial en ${nombreSucursal || `sucursal ${sid}`} no puede ser negativa.`,
-                $inpCant,
-                $card
-            );
-            return;
-        }
+        const totalPiezas = activa ? cantNum * factor : 0;
+        const idNum = Number(sidRaw);
 
-        const presHidden = String($card.find('.js-sucursal-presentacion-valor').first().val() || '').trim();
-        const presSelect = String($card.find('select.js-sucursal-presentacion').first().val() || '').trim();
-        const presentacion = presHidden || presSelect || 'pieza';
-
-        const factor = mapaFactores.get(presentacion) ?? 1;
-        const existenciaBase = Math.round(cantidadNum * factor * 10000) / 10000;
-
-        $card.find('.js-sucursal-presentacion-valor').val(presentacion);
-        $card.find('.js-sucursal-existencia-base').val(existenciaBase);
-        $card.find('.js-sucursal-total-base').text(`${existenciaBase.toLocaleString('es-MX')} pzas`);
-
-        totalGeneralBase += existenciaBase;
-
-        if (sid) {
-            const itemExistencia = {
-                id: Number.isFinite(Number(sid)) ? Number(sid) : sid,
-                sucursal_id: Number.isFinite(Number(sid)) ? Number(sid) : sid,
-                nombre: nombreSucursal,
-                existencia_inicial: cantidadNum,
-                presentacion_existencia: presentacion,
-                factor_conversion: factor,
-                existencia_base: existenciaBase
-            };
-            existenciasPorId[sid] = itemExistencia;
-            listaExistencias.push(itemExistencia);
-        }
+        existenciasRecolectadas.push({
+            sucursal_id: Number.isFinite(idNum) && idNum > 0 ? idNum : sidRaw,
+            nombre,
+            activa,
+            cantidad: activa ? cantNum : 0,
+            presentacion,
+            factor,
+            unidad_base: unidadBase,
+            total_piezas: totalPiezas,
+            es_actual: esActual
+        });
     });
 
-    if (errorValidacion) {
+    if (errorDetectado) {
         return false;
     }
 
-    const totalRedondeado = Math.round(totalGeneralBase * 10000) / 10000;
-
-    const estadoExistencias = {
-        por_id: existenciasPorId,
-        ...existenciasPorId,
-        items: listaExistencias,
-        total_existencia_base: totalRedondeado
-    };
-
-    // Mantiene el paso en 10 sin avanzar automáticamente
-    const pasoAGuardar = avanzarPaso ? Number(pasoDestino || 10) : 10;
-
-    window._estadoBorradorPayload = window._estadoBorradorPayload || {};
-    window._estadoBorradorPayload.existencias = estadoExistencias;
-    window._estadoBorradorPayload.paso_actual = pasoAGuardar;
-
-    if (window.borradorProducto && typeof window.borradorProducto === 'object') {
-        window.borradorProducto.paso_actual = pasoAGuardar;
+    if (!algunaActiva) {
+        mostrarErrorExistencias('Activa al menos una sucursal para continuar.');
+        return false;
     }
 
-    $(document).trigger('existenciasGuardadas', [estadoExistencias]);
+    const clonar = (val, respaldo) =>
+        typeof Clonar_JSON_Seguro === 'function'
+            ? Clonar_JSON_Seguro(val, respaldo)
+            : JSON.parse(JSON.stringify(val ?? respaldo));
 
-    if (guardarProducto && typeof Guardar_Producto_Frontend === 'function') {
-        const resultadoGuardado = await Guardar_Producto_Frontend(
-            { existencias: estadoExistencias },
+    const existenciasClonadas = clonar(existenciasRecolectadas, []);
+
+    window._estadoBorradorPayload = window._estadoBorradorPayload || {};
+    window._estadoBorradorPayload.existencias_sucursales = clonar(existenciasClonadas, []);
+
+    if (window._estadoBorradorJSON && typeof window._estadoBorradorJSON === 'object') {
+        window._estadoBorradorJSON.existencias_sucursales = clonar(existenciasClonadas, []);
+    }
+
+    if (window.datos && typeof window.datos === 'object') {
+        window.datos.existencias_sucursales = clonar(existenciasClonadas, []);
+    }
+
+    const pasoFinal = Math.max(1, Math.min(11, Number(pasoActual) || 11));
+
+    if (typeof Guardar_Borrador_JSON === 'function') {
+        Guardar_Borrador_JSON({
+            seccion: 'existencias_sucursales',
+            valorSeccion: existenciasClonadas,
+            pasoActual: pasoFinal
+        }).then((resp) => {
+            if (!resp) {
+                console.warn('No se pudo sincronizar existencias en sucursales con el servidor; quedó en JSON local.');
+            }
+        }).catch((err) => {
+            console.error('Error al guardar borrador de existencias en sucursales:', err);
+        });
+    } else if (typeof Guardar_Borrador_JSON_Local === 'function') {
+        const baseActual = typeof Limpiar_Claves_Raiz_En_Datos === 'function'
+            ? Limpiar_Claves_Raiz_En_Datos(window._estadoBorradorJSON || {})
+            : { ...(window._estadoBorradorJSON || {}) };
+
+        Guardar_Borrador_JSON_Local(
+            { ...baseActual, existencias_sucursales: existenciasClonadas },
             {
-                archivos,
-                onProgress
+                paso_actual: pasoFinal,
+                estado: window.borradorProducto?.estado || 'activo'
             }
         );
+    }
 
-        return Boolean(resultadoGuardado);
+    if (typeof Emitir_Estado_Actualizado === 'function') {
+        Emitir_Estado_Actualizado('existencias_sucursales');
+    } else {
+        $(document).trigger('estadoProductoActualizado', [
+            { origen: 'existencias_sucursales', payload: window._estadoBorradorPayload || {} }
+        ]);
+    }
+
+    if (typeof ActualizarTimelineActivo === 'function' && siguienteSeccionTimeline) {
+        ActualizarTimelineActivo(siguienteSeccionTimeline);
+    }
+
+    if (typeof Guardar_Producto_JSON === 'function') {
+        Guardar_Producto_JSON();
     }
 
     return true;

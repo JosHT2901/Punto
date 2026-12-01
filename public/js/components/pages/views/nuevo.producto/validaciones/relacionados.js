@@ -1,145 +1,172 @@
 function Validacion_Productos_Relacionados(opciones = {}) {
+    const $ = window.jQuery || jQuery;
     const {
         pasoActual = 9,
-        siguienteSeccionTimeline = 'form-producto-ubicacion'
-    } = opciones;
+        siguienteSeccionTimeline = 'form-producto-ubicacion-sucursales',
+        permitirVacio = true
+    } = opciones || {};
 
     const $seccion = $('#form-productos-relacionados');
     const $contenedor = $('#contenedor-productos-relacionados');
-    const $scope = $seccion.length ? $seccion : $contenedor;
+    const $inputBuscar = $('#input-buscar-producto-relacionado');
 
-    if ($scope.length) {
-        $scope.find('.is-invalid, .input-error').removeClass('is-invalid input-error');
-        $scope.find('.error-produ-msg').hide().text('');
-    }
-
-    const tiposValidos = ['complemento', 'accesorio', 'sustituto', 'similar'];
-    const idActual = Number(
-        window.borradorProducto?.producto_id ??
-        window.borradorProducto?.ID ??
-        window.productoEditandoId ??
-        0
-    );
-
-    let relacionadosNormalizados = [];
-
-    // Obtiene los productos relacionados si existen, sin bloquear si está vacío
-    const instanciaBuscador =
-        window.BuscadorProductosService && typeof window.BuscadorProductosService.obtener === 'function'
-            ? window.BuscadorProductosService.obtener('#input-buscar-producto-relacionado')
-            : null;
-
-    if (instanciaBuscador && typeof instanciaBuscador.getVinculados === 'function') {
-        relacionadosNormalizados = instanciaBuscador.getVinculados();
-    } else if ($contenedor.length && $contenedor.find('.js-item-relacionado').length) {
-        $contenedor.find('.js-item-relacionado').each(function (idx) {
-            const $fila = $(this);
-            const idRel = Number($fila.attr('data-id') ?? $fila.data('id') ?? 0);
-            if (!Number.isFinite(idRel) || idRel <= 0) return;
-            if (idActual > 0 && idRel === idActual) return;
-
-            const tipoRaw = String($fila.find('.js-tipo-relacion').val() || 'complemento').trim().toLowerCase();
-            const tipoRelacion = tiposValidos.includes(tipoRaw) ? tipoRaw : 'complemento';
-
-            relacionadosNormalizados.push({
-                producto_relacionado_id: idRel,
-                tipo_relacion: tipoRelacion,
-                orden: idx,
-                habilitado: 1
-            });
-        });
-    } else {
-        const respaldo =
-            window._estadoBorradorPayload?.productos_relacionados ??
-            window.datos?.productos_relacionados ??
-            [];
-
-        if (Array.isArray(respaldo)) {
-            relacionadosNormalizados = respaldo
-                .map((item, idx) => {
-                    const idRel = Number(item?.producto_relacionado_id ?? item?.id ?? item?.ID ?? 0);
-                    if (!Number.isFinite(idRel) || idRel <= 0) return null;
-                    if (idActual > 0 && idRel === idActual) return null;
-
-                    const tipoRaw = String(item?.tipo_relacion || 'complemento').trim().toLowerCase();
-                    return {
-                        producto_relacionado_id: idRel,
-                        tipo_relacion: tiposValidos.includes(tipoRaw) ? tipoRaw : 'complemento',
-                        orden: Number.isFinite(Number(item?.orden)) ? Number(item.orden) : idx,
-                        habilitado: item?.habilitado === 0 ? 0 : 1
-                    };
-                })
-                .filter(Boolean);
+    const mostrarErrorRelacionados = (mensaje, $campo = null) => {
+        if ($seccion.length) {
+            $seccion.find('.is-invalid, .input-error').removeClass('is-invalid input-error');
+            const $msg = $seccion.find('.error-produ-msg').first();
+            if ($msg.length) {
+                $msg.text(mensaje).show();
+            }
         }
+        if ($campo && $campo.length) {
+            $campo.addClass('is-invalid input-error');
+            const el = $campo.get(0);
+            if (el && typeof el.scrollIntoView === 'function') {
+                el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            }
+            $campo.trigger('focus');
+        }
+        if (typeof MostrarAlerta === 'function') {
+            MostrarAlerta(mensaje, 250, false);
+        } else {
+            console.warn(mensaje);
+        }
+    };
+
+    if ($seccion.length) {
+        $seccion.find('.is-invalid, .input-error').removeClass('is-invalid input-error');
+        $seccion.find('.error-produ-msg').hide().text('');
     }
 
-    // Elimina duplicados preservando el primer orden y reindexando
-    const vistos = new Set();
-    const relacionadosData = [];
-    relacionadosNormalizados.forEach((item) => {
-        const idRel = Number(item.producto_relacionado_id ?? item.id ?? 0);
-        if (!Number.isFinite(idRel) || idRel <= 0 || vistos.has(idRel)) return;
-        if (idActual > 0 && idRel === idActual) return;
-        vistos.add(idRel);
+    const idProductoActualNum = typeof idProductoActual !== 'undefined' ? Number(idProductoActual) : 0;
+    const idsVistos = new Set();
+    const relacionadosRecolectados = [];
+    let errorDetectado = false;
 
-        const tipoRaw = String(item.tipo_relacion || 'complemento').trim().toLowerCase();
-        relacionadosData.push({
-            producto_relacionado_id: idRel,
-            tipo_relacion: tiposValidos.includes(tipoRaw) ? tipoRaw : 'complemento',
-            orden: relacionadosData.length,
-            habilitado: 1
+    $contenedor.find('.chip-producto-relacionado').each(function () {
+        if (errorDetectado) return;
+
+        const $chip = $(this);
+        const rawData = $chip.data('producto');
+        const baseObj = rawData && typeof rawData === 'object'
+            ? rawData
+            : {
+                id: $chip.attr('data-id') ?? $chip.data('id') ?? '',
+                nombre: $chip.attr('data-nombre') ?? $chip.data('nombre') ?? '',
+                codigo: $chip.attr('data-codigo') ?? $chip.data('codigo') ?? '',
+                sku: $chip.attr('data-sku') ?? $chip.data('sku') ?? '',
+                precio: $chip.attr('data-precio') ?? $chip.data('precio') ?? 0,
+                imagen: $chip.attr('data-imagen') ?? $chip.data('imagen') ?? ''
+            };
+
+        const idStr = String(baseObj.id ?? '').trim();
+        const idNum = Number(idStr);
+        const nombre = String(baseObj.nombre ?? '').trim();
+        const codigo = String(baseObj.codigo ?? '').trim();
+        const sku = String(baseObj.sku ?? '').trim();
+        const precioNum = Number(baseObj.precio);
+        const imagen = String(baseObj.imagen ?? '').trim();
+
+        if (!idStr && !nombre) {
+            mostrarErrorRelacionados('Uno de los productos relacionados no tiene identificación válida.', $inputBuscar);
+            errorDetectado = true;
+            return;
+        }
+
+        if (Number.isFinite(idProductoActualNum) && idProductoActualNum > 0 && idNum === idProductoActualNum) {
+            mostrarErrorRelacionados('No puedes vincular el mismo producto como relacionado.', $inputBuscar);
+            errorDetectado = true;
+            return;
+        }
+
+        const claveUnica = idStr || `${nombre.toLowerCase()}|${codigo.toLowerCase()}|${sku.toLowerCase()}`;
+        if (idsVistos.has(claveUnica)) {
+            mostrarErrorRelacionados(`El producto "${nombre || idStr}" está duplicado en relacionados.`, $inputBuscar);
+            errorDetectado = true;
+            return;
+        }
+
+        idsVistos.add(claveUnica);
+
+        relacionadosRecolectados.push({
+            id: Number.isFinite(idNum) && idNum > 0 ? idNum : idStr,
+            nombre,
+            codigo,
+            sku,
+            precio: Number.isFinite(precioNum) ? precioNum : 0,
+            imagen
         });
     });
 
+    if (errorDetectado) {
+        return false;
+    }
+
+    if (!permitirVacio && !relacionadosRecolectados.length) {
+        mostrarErrorRelacionados('Agrega al menos un producto relacionado antes de continuar.', $inputBuscar);
+        return false;
+    }
+
+    const clonar = (val, respaldo) =>
+        typeof Clonar_JSON_Seguro === 'function'
+            ? Clonar_JSON_Seguro(val, respaldo)
+            : JSON.parse(JSON.stringify(val ?? respaldo));
+
+    const relacionadosClonados = clonar(relacionadosRecolectados, []);
+
+    window._estadoBorradorPayload = window._estadoBorradorPayload || {};
+    window._estadoBorradorPayload.relacionados = clonar(relacionadosClonados, []);
+
+    if (window._estadoBorradorJSON && typeof window._estadoBorradorJSON === 'object') {
+        window._estadoBorradorJSON.relacionados = clonar(relacionadosClonados, []);
+    }
+
     if (window.datos && typeof window.datos === 'object') {
-        window.datos.productos_relacionados = relacionadosData;
+        window.datos.relacionados = clonar(relacionadosClonados, []);
     }
 
-    // Guardar en objeto local dentro de window.MemoriaLocal
-    if (window.MemoriaLocal && typeof window.MemoriaLocal.Guardar === 'function') {
-        const productoIdActual = window.borradorProducto?.producto_id ?? null;
-        const idBorrador = String(
-            productoIdActual ??
-            window.borradorProducto?.id ??
-            window._idBorradorLocal ??
-            'borrador_actual'
-        );
-        window._idBorradorLocal = idBorrador;
-
-        const registroPrevio = typeof window.MemoriaLocal.ObtenerPorId === 'function'
-            ? (window.MemoriaLocal.ObtenerPorId('borrador_producto', idBorrador) || {})
-            : {};
-
-        const objetoLocalBorrador = {
-            ...registroPrevio,
-            id: idBorrador,
-            producto_id: registroPrevio.producto_id ?? productoIdActual,
-            pasoActual,
-            datos: {
-                ...(registroPrevio.datos && typeof registroPrevio.datos === 'object' ? registroPrevio.datos : {}),
-                productos_relacionados: relacionadosData
-            }
-        };
-
-        window.MemoriaLocal.Guardar('borrador_producto', objetoLocalBorrador, 'id');
+    if (typeof _Alternar_Estado_Vacio_Relacionados === 'function') {
+        _Alternar_Estado_Vacio_Relacionados();
     }
 
-    if (typeof Guardar_Seccion_Borrador === 'function') {
-        Guardar_Seccion_Borrador(
-            jQuery,
-            {
-                productos_relacionados: relacionadosData
-            },
-            {
-                pasoActual
-            }
-        ).then((resp) => {
+    if (typeof _Actualizar_Exclusiones_Buscador_Relacionados === 'function') {
+        _Actualizar_Exclusiones_Buscador_Relacionados();
+    }
+
+    const pasoFinal = Math.max(1, Math.min(11, Number(pasoActual) || 9));
+
+    if (typeof Guardar_Borrador_JSON === 'function') {
+        Guardar_Borrador_JSON({
+            seccion: 'relacionados',
+            valorSeccion: relacionadosClonados,
+            pasoActual: pasoFinal
+        }).then((resp) => {
             if (!resp) {
-                console.warn('No se pudo guardar el borrador de productos relacionados.');
+                console.warn('No se pudo sincronizar el borrador de relacionados con el servidor; quedó en JSON local.');
             }
         }).catch((err) => {
-            console.error('Error al guardar borrador de productos relacionados:', err);
+            console.error('Error al guardar borrador de relacionados:', err);
         });
+    } else if (typeof Guardar_Borrador_JSON_Local === 'function') {
+        const baseActual = typeof Limpiar_Claves_Raiz_En_Datos === 'function'
+            ? Limpiar_Claves_Raiz_En_Datos(window._estadoBorradorJSON || {})
+            : { ...(window._estadoBorradorJSON || {}) };
+
+        Guardar_Borrador_JSON_Local(
+            { ...baseActual, relacionados: relacionadosClonados },
+            {
+                paso_actual: pasoFinal,
+                estado: window.borradorProducto?.estado || 'activo'
+            }
+        );
+    }
+
+    if (typeof Emitir_Estado_Actualizado === 'function') {
+        Emitir_Estado_Actualizado('relacionados');
+    } else {
+        $(document).trigger('estadoProductoActualizado', [
+            { origen: 'relacionados', payload: window._estadoBorradorPayload || {} }
+        ]);
     }
 
     if (typeof ActualizarTimelineActivo === 'function' && siguienteSeccionTimeline) {

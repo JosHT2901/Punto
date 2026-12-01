@@ -1,4 +1,5 @@
 function Validacion_Informacion_Basica(opciones = {}) {
+    const $ = window.jQuery || jQuery;
     const {
         pasoActual = 2,
         siguienteSeccionTimeline = 'form-producto-imagenes'
@@ -95,6 +96,10 @@ function Validacion_Informacion_Basica(opciones = {}) {
     window.descripcion = descripcionNormalizada;
     window.categoria_seleccionada = categoriaId;
     window.marca_seleccionada = marcaId;
+    window.borradorProducto = {
+        ...(window.borradorProducto || {}),
+        nombre: nombreNormalizado
+    };
 
     const basicosData = {
         nombre: nombreNormalizado,
@@ -103,48 +108,45 @@ function Validacion_Informacion_Basica(opciones = {}) {
         marca_id: marcaId
     };
 
-    window._estadoBorradorPayload = window._estadoBorradorPayload || {};
-    window._estadoBorradorPayload.basicos = { ...basicosData };
+    const datosAEnviar = {
+        nombre: nombreNormalizado,
+        basicos: { ...basicosData }
+    };
 
-    if (window.datos && typeof window.datos === 'object') {
-        window.datos.nombre = nombreNormalizado;
-        window.datos.descripcion = descripcionNormalizada;
-        window.datos.basicos = {
-            ...(window.datos.basicos && typeof window.datos.basicos === 'object' ? window.datos.basicos : {}),
-            ...basicosData
+    if (window.empaqueGlobal && Array.isArray(window.empaqueGlobal.niveles)) {
+        datosAEnviar.empaque = {
+            unidad_base: window.empaqueGlobal.unidad_base || 'PIEZA',
+            niveles: window.empaqueGlobal.niveles.map((n, idx) => ({ ...n, nivel: idx + 1 })),
+            total_piezas_nivel_1: window.empaqueGlobal.total_piezas_nivel_1 ?? 0
         };
     }
 
-    if (typeof Guardar_Seccion_Borrador === 'function') {
-        const datosAEnviar = {
-            nombre: nombreNormalizado,
-            basicos: { ...basicosData }
-        };
-
-        if (window.empaqueGlobal && Array.isArray(window.empaqueGlobal.niveles)) {
-            datosAEnviar.empaque = {
-                unidad_base: window.empaqueGlobal.unidad_base || 'PIEZA',
-                niveles: window.empaqueGlobal.niveles.map((n, idx) => ({ ...n, nivel: idx + 1 })),
-                total_piezas_nivel_1: window.empaqueGlobal.total_piezas_nivel_1 ?? 0
-            };
-        }
-
-        Guardar_Seccion_Borrador(
-            jQuery,
-            datosAEnviar,
-            {
-                pasoActual,
-                nombre: nombreNormalizado,
-                reemplazarEmpaque: Boolean(datosAEnviar.empaque),
-                reemplazarNiveles: Boolean(datosAEnviar.empaque)
-            }
-        ).then((resp) => {
+    if (typeof Guardar_Borrador_JSON === 'function') {
+        Guardar_Borrador_JSON({
+            seccion: 'basicos',
+            valorSeccion: basicosData,
+            datos: datosAEnviar,
+            pasoActual,
+            nombre: nombreNormalizado
+        }).then((resp) => {
             if (!resp) {
-                console.warn('No se pudo guardar el borrador de información básica.');
+                console.warn('No se pudo sincronizar el borrador de información básica con el servidor; quedó en JSON local.');
             }
         }).catch((err) => {
             console.error('Error al guardar borrador de información básica:', err);
         });
+    } else if (typeof Guardar_Borrador_JSON_Local === 'function') {
+        const baseActual = typeof Clonar_JSON_Seguro === 'function'
+            ? Clonar_JSON_Seguro(window._estadoBorradorJSON, {})
+            : (window._estadoBorradorJSON || {});
+        Guardar_Borrador_JSON_Local(
+            { ...baseActual, ...datosAEnviar },
+            {
+                nombre: nombreNormalizado,
+                paso_actual: pasoActual,
+                estado: window.borradorProducto?.estado || 'activo'
+            }
+        );
     }
 
     if (typeof ActualizarTimelineActivo === 'function' && siguienteSeccionTimeline) {

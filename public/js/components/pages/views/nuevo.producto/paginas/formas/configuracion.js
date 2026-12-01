@@ -4,12 +4,51 @@
  * Requiere: 01-precios-utilidades.js
  * ========================================================================== */
 
+function _Leer_Mapa_Ajustes_Precios() {
+    if (typeof Obtener_Mapa_Ajustes_Sistema === 'function') {
+        const mapa = Obtener_Mapa_Ajustes_Sistema();
+        if (mapa && typeof mapa === 'object') return mapa;
+    }
+    return window.ajustes && typeof window.ajustes === 'object' ? window.ajustes : {};
+}
+
+function _Leer_Datos_Borrador_Precios_Cfg() {
+    const local = typeof Leer_Borrador_JSON_Local === 'function'
+        ? Leer_Borrador_JSON_Local(
+            window.borradorProducto?.ID ?? window.borradorProducto?.id_borrador ?? null,
+            window.borradorProducto?.token ?? null
+        )
+        : null;
+
+    let datosSrv = window.borradorProducto?.datos;
+    if (typeof datosSrv === 'string') {
+        try {
+            datosSrv = JSON.parse(datosSrv);
+        } catch (_e) {
+            datosSrv = {};
+        }
+    }
+
+    const limpiar = (obj) =>
+        typeof Limpiar_Claves_Raiz_En_Datos === 'function'
+            ? Limpiar_Claves_Raiz_En_Datos(obj)
+            : (obj && typeof obj === 'object' ? obj : {});
+
+    return {
+        ...limpiar(datosSrv),
+        ...limpiar(window.datos),
+        ...limpiar(window._estadoBorradorPayload),
+        ...limpiar(window._estadoBorradorJSON),
+        ...limpiar(local?.datos)
+    };
+}
+
 /**
  * Configuración de comisión bancaria por pago con tarjeta desde `window.ajustes`
  * (con fallback a 2.5% + 16% IVA sobre la comisión).
  */
 function Obtener_Config_Comision_Tarjeta() {
-    const vars = Obtener_Mapa_Ajustes_Sistema() || {};
+    const vars = _Leer_Mapa_Ajustes_Precios();
     const cfg = window._configComisionTarjeta || {};
 
     const aPorcentaje = (v, def) => {
@@ -43,8 +82,8 @@ function Obtener_Impuestos_Precios() {
     const cfg = Obtener_Config_Impuestos_Costos() || {};
     return {
         nombrePerfil: cfg.nombrePerfil || defecto.nombrePerfil,
-        tasaAdValorem: Number(cfg.tasaAdValorem) || 0,
-        cuotaFija: Number(cfg.cuotaFija) || 0
+        tasaAdValorem: Number.isFinite(Number(cfg.tasaAdValorem)) ? Number(cfg.tasaAdValorem) : 0,
+        cuotaFija: Number.isFinite(Number(cfg.cuotaFija)) ? Number(cfg.cuotaFija) : 0
     };
 }
 
@@ -53,25 +92,34 @@ function Obtener_Impuestos_Precios() {
  * usando el objeto local de empaque como fuente prioritaria.
  */
 function Obtener_Costos_Base_Precios() {
-    const hayPresentaciones = (c) => c && Array.isArray(c.presentaciones) && c.presentaciones.length;
+    const hayPresentaciones = (c) => c && Array.isArray(c.presentaciones) && c.presentaciones.length > 0;
+    const combinados = _Leer_Datos_Borrador_Precios_Cfg();
 
     const empaqueLocal = typeof Obtener_Empaque_Local_Para_Costos === 'function'
-        ? Obtener_Empaque_Local_Para_Costos()
+        ? Obtener_Empaque_Local_Para_Costos(combinados.empaque || null)
         : (
             window.empaqueGlobal ||
             window._empaqueLocal ||
-            window._estadoBorradorPayload?.empaque ||
-            window.datos?.empaque ||
-            window.borradorProducto?.datos?.empaque ||
+            combinados.empaque ||
             null
         );
 
-    let costos = window._estadoBorradorPayload?.costos || window.borradorProducto?.datos?.costos || null;
+    let costos = combinados.costos || null;
 
-    if (!hayPresentaciones(costos) && typeof Calcular_Y_Pintar_Costos === 'function') {
-        costos = Calcular_Y_Pintar_Costos(empaqueLocal, { omitirSelect: true });
+    if (
+        !hayPresentaciones(costos) &&
+        !window._sincronizandoCascadaPrecios &&
+        typeof Calcular_Y_Pintar_Costos === 'function'
+    ) {
+        costos = Calcular_Y_Pintar_Costos(empaqueLocal, {
+            omitirSelect: true,
+            notificarCascada: false
+        });
     }
-    if (hayPresentaciones(costos)) return costos;
+
+    if (hayPresentaciones(costos)) {
+        return costos;
+    }
 
     const presFallback = typeof Obtener_Presentaciones_Costos === 'function'
         ? Obtener_Presentaciones_Costos(empaqueLocal)

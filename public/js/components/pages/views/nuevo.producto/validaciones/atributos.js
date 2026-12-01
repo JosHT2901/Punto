@@ -1,226 +1,329 @@
-function Validar_Y_Guardar_Atributos(opciones = {}) {
+function Validacion_Atributos(opciones = {}) {
+    const $ = window.jQuery || jQuery;
     const {
         pasoActual = 8,
         siguienteSeccionTimeline = 'form-productos-relacionados'
-    } = opciones;
+    } = opciones || {};
 
     const $seccion = $('#form-producto-atributos');
     const $contenedor = $('#contenedor-atributos');
-    const $scope = $seccion.length ? $seccion : $contenedor;
-    if (!$scope.length) return false;
 
-    $scope.find('.is-invalid, .input-error').removeClass('is-invalid input-error');
-    $scope.find('.error-produ-msg').hide().text('');
-
-    const alertarYMarcar = (mensaje, $campoError = null, $item = null) => {
-        if ($campoError && $campoError.length) {
-            $campoError.addClass('is-invalid input-error');
-            const $msg = $item && $item.length
-                ? $item.find('.error-produ-msg').first()
-                : $campoError.closest('.atributo-item, .flex-column, .w-150').find('.error-produ-msg').first();
-            if ($msg.length) {
-                $msg.text(mensaje).show();
+    const mostrarErrorAtributo = (mensaje, $campo = null, $item = null) => {
+        if ($seccion.length) {
+            $seccion.find('.error-produ-msg').hide().text('');
+        }
+        if ($item && $item.length) {
+            const $msgItem = $item.find('.error-produ-msg, .atributo-error').first();
+            if ($msgItem.length) {
+                $msgItem.text(mensaje).show();
             }
-            const el = $campoError.get(0);
+        }
+        if ($campo && $campo.length) {
+            $campo.addClass('is-invalid input-error');
+            const el = $campo.get(0);
             if (el && typeof el.scrollIntoView === 'function') {
                 el.scrollIntoView({ behavior: 'smooth', block: 'center' });
             }
-            $campoError.trigger('focus');
+            $campo.trigger('focus');
         }
-
         if (typeof MostrarAlerta === 'function') {
-            MostrarAlerta(mensaje, 230, false);
-        } else if (typeof MostrarMensaje === 'function') {
-            MostrarMensaje(mensaje, false, false, false);
+            MostrarAlerta(mensaje, 250, false);
         } else {
             console.warn(mensaje);
         }
     };
 
-    const $items = $contenedor.find('.atributo-item');
-    let filaValida = true;
-    const valoresCompletos = [];
-
-    $items.each(function () {
-        const $item = $(this);
-        const id = $item.data('atributo-id');
-        const tipo = String($item.data('tipo') || '').trim().toLowerCase();
-        const etiqueta = String($item.find('label').first().text() || 'atributo').trim();
-        const esConUnidad = ['peso', 'volumen', 'longitud'].includes(tipo);
-
-        let valor = null;
-        let unidad = null;
-        const $campoEnfoque = $item.find('.atributo-valor').first();
-
-        if (tipo === 'texto' || tipo === 'textarea') {
-            valor = String($campoEnfoque.val() ?? '').trim();
-            if (valor === '') {
-                alertarYMarcar(`Completa el atributo "${etiqueta}".`, $campoEnfoque, $item);
-                filaValida = false;
-                return false;
-            }
-        } else if (tipo === 'numero') {
-            const rawNum = String($campoEnfoque.val() ?? '').trim().replace(/,/g, '');
-            const num = Number(rawNum);
-            if (rawNum === '' || !Number.isFinite(num) || num <= 0) {
-                alertarYMarcar(`Ingresa un número mayor a 0 en "${etiqueta}".`, $campoEnfoque, $item);
-                filaValida = false;
-                return false;
-            }
-            valor = num;
-        } else if (esConUnidad) {
-            const rawVal = String($campoEnfoque.val() ?? '').trim().replace(/,/g, '');
-            const numVal = Number(rawVal);
-            if (rawVal === '' || !Number.isFinite(numVal) || numVal <= 0) {
-                alertarYMarcar(`Ingresa una cantidad mayor a 0 en "${etiqueta}".`, $campoEnfoque, $item);
-                filaValida = false;
-                return false;
-            }
-
-            const $unidadContainer = $item.find(`#contenedor-unidad-${id}`);
-            unidad =
-                $unidadContainer.find('input[type="hidden"], select').val() ||
-                $unidadContainer.find('.custom-select-input, .selected-value').val() ||
-                $unidadContainer.find('.custom-select-text, .selected-text, .dropdown-toggle, .form-select').text().trim() ||
-                $item.find(`input[id^="unidad-"]`).val() ||
-                null;
-
-            if (!unidad || unidad === 'Unidad...' || unidad === '') {
-                const $campoUnidad = $unidadContainer.find('input, select, button, .custom-select-text').first();
-                alertarYMarcar(`Selecciona la unidad para "${etiqueta}".`, $campoUnidad.length ? $campoUnidad : $campoEnfoque, $item);
-                filaValida = false;
-                return false;
-            }
-
-            valor = numVal;
-        } else if (tipo === 'booleano') {
-            const $check = $item.find('.atributo-toggle, .atributo-valor').first();
-            valor = $check.is(':checked');
-            if (!valor) {
-                alertarYMarcar(`Activa "${etiqueta}" para continuar.`, $check, $item);
-                filaValida = false;
-                return false;
-            }
-        } else if (tipo === 'fecha') {
-            const $inpFecha = $item.find('input[id^="fecha-input-"]').first();
-            valor = String($inpFecha.val() ?? '').trim();
-            if (valor === '') {
-                alertarYMarcar(`Selecciona una fecha en "${etiqueta}".`, $inpFecha, $item);
-                filaValida = false;
-                return false;
-            }
-        } else if (tipo === 'seleccion' || tipo === 'seleccion_multiple') {
-            const opciones = [];
-            $item.find('.contenedor-opciones-dinamico span').each(function () {
-                const valOp = $(this).data('valor');
-                if (valOp !== undefined && valOp !== null && String(valOp).trim() !== '') {
-                    opciones.push(valOp);
-                }
-            });
-            if (!opciones.length) {
-                const $btnOp = $item.find('.btn-agregar-opcion-modal').first();
-                alertarYMarcar(`Agrega al menos una opción en "${etiqueta}".`, $btnOp, $item);
-                filaValida = false;
-                return false;
-            }
-            valor = opciones;
-        } else if (tipo === 'color') {
-            const colores = [];
-            $item.find('.chip-color-agregado').each(function () {
-                const hex = String($(this).attr('title') || '').trim();
-                if (hex !== '') {
-                    colores.push(hex);
-                }
-            });
-            if (!colores.length) {
-                const $btnColor = $item.find('.btn-abrir-color-dinamico').first();
-                alertarYMarcar(`Selecciona al menos un color en "${etiqueta}".`, $btnColor, $item);
-                filaValida = false;
-                return false;
-            }
-            valor = colores;
-        } else {
-            valor = String($campoEnfoque.val() ?? '').trim();
-            if (valor === '') {
-                alertarYMarcar(`Completa el atributo "${etiqueta}".`, $campoEnfoque, $item);
-                filaValida = false;
-                return false;
-            }
-        }
-
-        valoresCompletos.push({
-            id,
-            etiqueta,
-            tipo,
-            valor,
-            unidad
-        });
-    });
-
-    if (!filaValida) {
-        return false; // ⛔️ Detiene el avance del acordeón
+    if ($seccion.length) {
+        $seccion.find('.is-invalid, .input-error').removeClass('is-invalid input-error');
+        $seccion.find('.error-produ-msg').hide().text('');
     }
 
-    const idCategoria =
-        window.categoria?.seleccionada ??
-        window.categoria_seleccionada ??
-        window.categori_seleccionada ??
-        null;
+    const categoriaId = typeof Extraer_Id_Categoria_Seleccionada === 'function'
+        ? String(Extraer_Id_Categoria_Seleccionada() || '').trim()
+        : '';
 
-    const atributosData = {
-        categoria_id: idCategoria,
-        items: valoresCompletos
+    const parseNum = (val) => {
+        if (typeof Parsear_Numero_Precios === 'function') {
+            return Parsear_Numero_Precios(val, NaN);
+        }
+        const limp = String(val ?? '').replace(/,/g, '').trim();
+        if (!limp) return NaN;
+        const n = parseFloat(limp);
+        return Number.isFinite(n) ? n : NaN;
     };
 
-    if (window.datos && typeof window.datos === 'object') {
-        window.datos.atributos = atributosData;
+    const valoresManager = (window.AtributoManager && typeof window.AtributoManager.obtenerValores === 'function')
+        ? window.AtributoManager.obtenerValores()
+        : null;
+
+    const mapaManager = new Map();
+    if (Array.isArray(valoresManager)) {
+        valoresManager.forEach((entry) => {
+            if (entry && entry.id !== undefined && entry.id !== null) {
+                mapaManager.set(String(entry.id), entry);
+            }
+        });
     }
 
-    // Guardar en objeto local dentro de window.MemoriaLocal
-    if (window.MemoriaLocal && typeof window.MemoriaLocal.Guardar === 'function') {
-        const productoIdActual = window.borradorProducto?.producto_id ?? null;
-        const idBorrador = String(
-            productoIdActual ??
-            window.borradorProducto?.id ??
-            window._idBorradorLocal ??
-            'borrador_actual'
+    const $items = $contenedor.length ? $contenedor.find('.atributo-item') : $();
+    const itemsRecolectados = [];
+    let errorDetectado = false;
+
+    $items.each(function () {
+        if (errorDetectado) return;
+
+        const $item = $(this);
+        const idAttr = $item.attr('data-atributo-id') ?? $item.data('atributo-id');
+        if (idAttr === undefined || idAttr === null || String(idAttr).trim() === '') return;
+
+        const idStr = String(idAttr).trim();
+        const idEsc = idStr.replace(/"/g, '\\"');
+        const entryManager = mapaManager.get(idStr) || null;
+
+        const etiqueta = String(
+            entryManager?.etiqueta ||
+            $item.attr('data-etiqueta') ||
+            $item.data('etiqueta') ||
+            $item.find('label').first().text() ||
+            `Atributo ${idStr}`
+        ).trim();
+
+        const tipo = String(
+            entryManager?.tipo ||
+            $item.attr('data-tipo') ||
+            $item.data('tipo') ||
+            'texto'
+        ).trim().toLowerCase();
+
+        const maxlengthAttr = parseInt(
+            $item.attr('data-maxlength') ||
+            $item.find('.atributo-valor').first().attr('maxlength') ||
+            '0',
+            10
         );
-        window._idBorradorLocal = idBorrador;
 
-        const registroPrevio = typeof window.MemoriaLocal.ObtenerPorId === 'function'
-            ? (window.MemoriaLocal.ObtenerPorId('borrador_producto', idBorrador) || {})
-            : {};
+        let valor = entryManager ? entryManager.valor : null;
+        let unidad = entryManager && entryManager.unidad !== undefined ? entryManager.unidad : null;
+        let $campoFocus = $item.find('.atributo-valor, input, select, textarea').first();
 
-        const objetoLocalBorrador = {
-            ...registroPrevio,
-            id: idBorrador,
-            producto_id: registroPrevio.producto_id ?? productoIdActual,
-            pasoActual,
-            datos: {
-                ...(registroPrevio.datos && typeof registroPrevio.datos === 'object' ? registroPrevio.datos : {}),
-                atributos: atributosData
+        if (tipo === 'texto' || tipo === 'textarea') {
+            const $campo = $item.find('.atributo-valor, textarea, input[type="text"]').first();
+            $campoFocus = $campo;
+            const rawTexto = valor !== null && valor !== undefined ? String(valor) : String($campo.val() ?? '');
+            const textoLimpio = rawTexto.trim();
+
+            if (!textoLimpio) {
+                mostrarErrorAtributo(`Ingresa el valor de "${etiqueta}".`, $campo, $item);
+                errorDetectado = true;
+                return;
             }
-        };
 
-        window.MemoriaLocal.Guardar('borrador_producto', objetoLocalBorrador, 'id');
+            if (maxlengthAttr > 0 && textoLimpio.length > maxlengthAttr) {
+                mostrarErrorAtributo(`"${etiqueta}" no puede exceder ${maxlengthAttr} caracteres.`, $campo, $item);
+                errorDetectado = true;
+                return;
+            }
+
+            valor = textoLimpio;
+        } else if (tipo === 'numero') {
+            const $campo = $item.find('.atributo-valor, input[type="number"], input[type="text"]').first();
+            $campoFocus = $campo;
+            const raw = valor !== null && valor !== undefined ? String(valor).trim() : String($campo.val() ?? '').trim();
+
+            if (!raw) {
+                mostrarErrorAtributo(`Ingresa un número válido para "${etiqueta}".`, $campo, $item);
+                errorDetectado = true;
+                return;
+            }
+
+            const num = parseNum(raw);
+            if (!Number.isFinite(num)) {
+                mostrarErrorAtributo(`El valor numérico de "${etiqueta}" no es válido.`, $campo, $item);
+                errorDetectado = true;
+                return;
+            }
+            valor = num;
+        } else if (['peso', 'volumen', 'longitud'].includes(tipo)) {
+            const $campo = $item.find('.atributo-valor, input[type="number"], input[type="text"]').first();
+            $campoFocus = $campo;
+            const raw = valor !== null && valor !== undefined ? String(valor).trim() : String($campo.val() ?? '').trim();
+
+            const $unidadCont = $item.find(`#contenedor-unidad-${idEsc}`);
+            const $customSelect = $unidadCont.find('.custom-select').first();
+
+            if (!unidad) {
+                if ($customSelect.length && $customSelect.attr('id') && window.CustomSelect && typeof window.CustomSelect.getValue === 'function') {
+                    unidad = String(window.CustomSelect.getValue(`#${$customSelect.attr('id')}`) || '').trim() || null;
+                }
+                if (!unidad) {
+                    unidad = String(
+                        $customSelect.attr('data-value') ||
+                        $unidadCont.find('select').first().val() ||
+                        $unidadCont.find('input[type="hidden"]').first().val() ||
+                        ''
+                    ).trim() || null;
+                }
+            }
+
+            if (!raw) {
+                mostrarErrorAtributo(`Ingresa la cantidad de "${etiqueta}".`, $campo, $item);
+                errorDetectado = true;
+                return;
+            }
+
+            const num = parseNum(raw);
+            if (!Number.isFinite(num) || num <= 0) {
+                mostrarErrorAtributo(`Ingresa una cantidad mayor a 0 en "${etiqueta}".`, $campo, $item);
+                errorDetectado = true;
+                return;
+            }
+
+            if (!unidad) {
+                mostrarErrorAtributo(`Selecciona la unidad para "${etiqueta}".`, $customSelect.length ? $customSelect : $campo, $item);
+                errorDetectado = true;
+                return;
+            }
+
+            valor = num;
+            unidad = String(unidad).trim();
+        } else if (tipo === 'booleano') {
+            const $check = $item.find('.atributo-toggle, .atributo-valor, input[type="checkbox"]').first();
+            $campoFocus = $check;
+            valor = valor !== null && valor !== undefined ? Boolean(valor) : Boolean($check.is(':checked'));
+        } else if (tipo === 'fecha') {
+            const $inpFecha = $item.find('input[id^="fecha-input-"], input[type="date"], input[type="text"]').first();
+            $campoFocus = $inpFecha;
+            const fechaStr = valor !== null && valor !== undefined ? String(valor).trim() : String($inpFecha.val() ?? '').trim();
+
+            if (!fechaStr) {
+                mostrarErrorAtributo(`Selecciona una fecha para "${etiqueta}".`, $inpFecha, $item);
+                errorDetectado = true;
+                return;
+            }
+
+            valor = fechaStr;
+        } else if (tipo === 'seleccion' || tipo === 'seleccion_multiple') {
+            let opcionesChips = Array.isArray(valor)
+                ? valor.map((v) => String(v ?? '').trim()).filter(Boolean)
+                : [];
+
+            if (!opcionesChips.length) {
+                $item.find('.contenedor-opciones-dinamico [data-valor]').each(function () {
+                    const valChip = String($(this).attr('data-valor') ?? $(this).text() ?? '').trim();
+                    if (valChip) opcionesChips.push(valChip);
+                });
+            }
+
+            if (!opcionesChips.length) {
+                mostrarErrorAtributo(`Agrega al menos una opción en "${etiqueta}".`, $item.find('input').first(), $item);
+                errorDetectado = true;
+                return;
+            }
+
+            valor = tipo === 'seleccion' ? opcionesChips[0] : opcionesChips;
+        } else if (tipo === 'color') {
+            let colores = Array.isArray(valor)
+                ? valor.map((c) => String(c ?? '').trim()).filter(Boolean)
+                : [];
+
+            if (!colores.length) {
+                $item.find(`#contenedor-colores-${idEsc} .chip-color-agregado`).each(function () {
+                    const hex = String($(this).attr('title') || $(this).attr('data-color') || '').trim();
+                    if (hex) colores.push(hex);
+                });
+            }
+
+            if (!colores.length) {
+                mostrarErrorAtributo(`Selecciona al menos un color para "${etiqueta}".`, $item.find('input').first(), $item);
+                errorDetectado = true;
+                return;
+            }
+
+            valor = colores;
+        } else {
+            const rawGenerico = valor !== null && valor !== undefined ? String(valor).trim() : String($campoFocus.val() ?? '').trim();
+            if (!rawGenerico) {
+                mostrarErrorAtributo(`Completa el campo "${etiqueta}".`, $campoFocus, $item);
+                errorDetectado = true;
+                return;
+            }
+            valor = rawGenerico;
+        }
+
+        const itemPayload = {
+            id: idAttr,
+            etiqueta,
+            tipo,
+            valor
+        };
+        if (unidad !== null && unidad !== undefined && String(unidad).trim() !== '') {
+            itemPayload.unidad = String(unidad).trim();
+        }
+
+        itemsRecolectados.push(itemPayload);
+    });
+
+    if (errorDetectado) {
+        return false;
     }
 
-    if (typeof Guardar_Seccion_Borrador === 'function') {
-        Guardar_Seccion_Borrador(
-            jQuery,
-            {
-                atributos: atributosData
-            },
-            {
-                pasoActual
-            }
-        ).then((resp) => {
+    const estadoAtributos = {
+        categoria_id: categoriaId,
+        items: itemsRecolectados
+    };
+
+    const clonar = (val, respaldo) =>
+        typeof Clonar_JSON_Seguro === 'function'
+            ? Clonar_JSON_Seguro(val, respaldo)
+            : JSON.parse(JSON.stringify(val ?? respaldo));
+
+    const atributosClonados = clonar(estadoAtributos, estadoAtributos);
+
+    window._estadoBorradorPayload = window._estadoBorradorPayload || {};
+    window._estadoBorradorPayload.atributos = clonar(atributosClonados, atributosClonados);
+
+    if (window._estadoBorradorJSON && typeof window._estadoBorradorJSON === 'object') {
+        window._estadoBorradorJSON.atributos = clonar(atributosClonados, atributosClonados);
+    }
+
+    if (window.datos && typeof window.datos === 'object') {
+        window.datos.atributos = clonar(atributosClonados, atributosClonados);
+    }
+
+    const pasoFinal = Math.max(1, Math.min(10, Number(pasoActual) || 8));
+
+    if (typeof Guardar_Borrador_JSON === 'function') {
+        Guardar_Borrador_JSON({
+            seccion: 'atributos',
+            valorSeccion: atributosClonados,
+            pasoActual: pasoFinal
+        }).then((resp) => {
             if (!resp) {
-                console.warn('No se pudo guardar el borrador de atributos.');
+                console.warn('No se pudo sincronizar el borrador de atributos con el servidor; quedó en JSON local.');
             }
         }).catch((err) => {
             console.error('Error al guardar borrador de atributos:', err);
         });
+    } else if (typeof Guardar_Borrador_JSON_Local === 'function') {
+        const baseActual = typeof Limpiar_Claves_Raiz_En_Datos === 'function'
+            ? Limpiar_Claves_Raiz_En_Datos(window._estadoBorradorJSON || {})
+            : { ...(window._estadoBorradorJSON || {}) };
+
+        Guardar_Borrador_JSON_Local(
+            { ...baseActual, atributos: atributosClonados },
+            {
+                paso_actual: pasoFinal,
+                estado: window.borradorProducto?.estado || 'activo'
+            }
+        );
+    }
+
+    if (typeof Emitir_Estado_Actualizado === 'function') {
+        Emitir_Estado_Actualizado('atributos');
+    } else {
+        $(document).trigger('estadoProductoActualizado', [
+            { origen: 'atributos', payload: window._estadoBorradorPayload || {} }
+        ]);
     }
 
     if (typeof ActualizarTimelineActivo === 'function' && siguienteSeccionTimeline) {

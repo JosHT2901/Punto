@@ -445,10 +445,6 @@ ob_start();
                         <div class="flex-1" style="min-width: 220px;">
                             <input type="text" id="input-buscar-producto-relacionado" class="form-control bg-white w-p-100 rounded-8" placeholder="Escribe código de barras, SKU o nombre..." autocomplete="off">
                         </div>
-                        <button type="button" id="btn-agregar-producto-relacionado" class="btn btn-primary fw-600 px-3 py-2 rounded-8 flex items-center gap-2">
-                            <i class="ph ph-plus-circle fs-4"></i>
-                            <span>Vincular</span>
-                        </button>
                     </div>
                 </div>
 
@@ -508,50 +504,53 @@ include_once __DIR__ . '/../layouts/protegido.boton.guardar.php';
 
 <script src="../../../public/js/ajax/pages/nuevo.producto.js"></script>
 <script src="../../../public/js/variables/nuevo.producto.js" defer></script>
-<script src="../../../public/js/components/pages/views/nuevo.producto/main.js" defer></script>
-<script src="../../../public/js/components/pages/views/nuevo.producto/borradores/guardado.js" defer></script>
-<script src="../../../public/js/components/pages/views/nuevo.producto/borradores/llenado.js" defer></script>
-<script src="../../../public/js/components/pages/views/nuevo.producto/helpers.js" defer></script>
+<script src="../../../public/js/components/pages/views/nuevo.producto/paginas/helpers.js" defer></script>
+<script src="../../../public/js/components/pages/views/nuevo.producto/paginas/main.js" defer></script>
+<script src="../../../public/js/components/pages/views/nuevo.producto/paginas/controlador.js" defer></script>
+<script src="../../../public/js/components/pages/views/nuevo.producto/guardado/guardado.js" defer></script>
+<script src="../../../public/js/components/pages/views/nuevo.producto/llenado/main.js" defer></script>
+<script src="../../../public/js/components/pages/views/nuevo.producto/llenado/ir.js" defer></script>
 
 <script src="../../../public/js/components/pages/views/nuevo.producto/paginas/identificacion.js" defer></script>
 <script src="../../../public/js/components/pages/views/nuevo.producto/validaciones/identificacion.js" defer></script>
-
+<script src="../../../public/js/components/pages/views/nuevo.producto/llenado/identificacion.js" defer></script>
 <script src="../../../public/js/components/pages/views/nuevo.producto/paginas/nombre.js" defer></script>
 <script src="../../../public/js/components/pages/views/nuevo.producto/validaciones/nombre.js" defer></script>
-
+<script src="../../../public/js/components/pages/views/nuevo.producto/llenado/nombre.js" defer></script>
 <script src="../../../public/js/components/pages/views/nuevo.producto/paginas/imagenes.js" defer></script>
 <script src="../../../public/js/components/pages/views/nuevo.producto/validaciones/imagenes.js" defer></script>
-
+<script src="../../../public/js/components/pages/views/nuevo.producto/llenado/imagenes.js" defer></script>
 <script src="../../../public/js/components/pages/views/nuevo.producto/paginas/empaque.js" defer></script>
 <script src="../../../public/js/components/pages/views/nuevo.producto/validaciones/empaque.js" defer></script>
-
+<script src="../../../public/js/components/pages/views/nuevo.producto/llenado/empaque.js" defer></script>
+<script src="../../../public/js/components/pages/views/nuevo.producto/paginas/fiscal.js" defer></script>
+<script src="../../../public/js/components/pages/views/nuevo.producto/validaciones/fiscal.js" defer></script>
+<script src="../../../public/js/components/pages/views/nuevo.producto/llenado/fiscal.js" defer></script>
 <script src="../../../public/js/components/pages/views/nuevo.producto/paginas/costos.js" defer></script>
 <script src="../../../public/js/components/pages/views/nuevo.producto/validaciones/costos.js" defer></script>
-
-<script src="../../../public/js/components/pages/views/nuevo.producto/paginas/formas.venta/calculo.js" defer></script>
-<script src="../../../public/js/components/pages/views/nuevo.producto/paginas/formas.venta/cascada.js" defer></script>
-<script src="../../../public/js/components/pages/views/nuevo.producto/paginas/formas.venta/configuracion.js" defer></script>
-<script src="../../../public/js/components/pages/views/nuevo.producto/paginas/formas.venta/estado.js" defer></script>
-<script src="../../../public/js/components/pages/views/nuevo.producto/paginas/formas.venta/eventos.js" defer></script>
-<script src="../../../public/js/components/pages/views/nuevo.producto/paginas/formas.venta/render.js" defer></script>
-<script src="../../../public/js/components/pages/views/nuevo.producto/paginas/formas.venta/utilidades.js" defer></script>
-
-<script src="../../../public/js/components/pages/views/nuevo.producto/validaciones/formas.venta.js" defer></script>
+<script src="../../../public/js/components/pages/views/nuevo.producto/llenado/costos.js" defer></script>
+<script src="../../../public/js/components/pages/views/nuevo.producto/paginas/formas/calculo.js" defer></script>
+<script src="../../../public/js/components/pages/views/nuevo.producto/paginas/formas/cascada.js" defer></script>
+<script src="../../../public/js/components/pages/views/nuevo.producto/paginas/formas/configuracion.js" defer></script>
+<script src="../../../public/js/components/pages/views/nuevo.producto/paginas/formas/estado.js" defer></script>
+<script src="../../../public/js/components/pages/views/nuevo.producto/paginas/formas/eventos.js" defer></script>
+<script src="../../../public/js/components/pages/views/nuevo.producto/paginas/formas/render.js" defer></script>
+<script src="../../../public/js/components/pages/views/nuevo.producto/validaciones/formas.js" defer></script>
+<script src="../../../public/js/components/pages/views/nuevo.producto/validaciones/formas.js" defer></script>
+<script src="../../../public/js/components/pages/views/nuevo.producto/paginas/formas/utilidades.js" defer></script>
+<script src="../../../public/js/components/pages/views/nuevo.producto/llenado/formas.js" defer></script>
 
 <script src="../../../public/js/components/pages/views/nuevo.producto/paginas/atributos.js" defer></script>
 <script src="../../../public/js/components/pages/views/nuevo.producto/validaciones/atributos.js" defer></script>
 
 <script src="../../../public/js/components/pages/views/nuevo.producto/paginas/relacionados.js" defer></script>
 <script src="../../../public/js/components/pages/views/nuevo.producto/validaciones/relacionados.js" defer></script>
-
+<script src="../../../public/js/components/pages/views/nuevo.producto/llenado/relacionados.js" defer></script>
 <script src="../../../public/js/components/pages/views/nuevo.producto/paginas/ubicaciones.js" defer></script>
 <script src="../../../public/js/components/pages/views/nuevo.producto/validaciones/ubicaciones.js" defer></script>
 
-<script src="../../../public/js/components/pages/views/nuevo.producto/paginas/fiscal.js" defer></script>
-<script src="../../../public/js/components/pages/views/nuevo.producto/validaciones/fiscal.js" defer></script>
+<script src="../../../public/js/components/pages/views/nuevo.producto/paginas/existencias.js" defer></script>
+<script src="../../../public/js/components/pages/views/nuevo.producto/validaciones/existencias.js" defer></script>
+<script src="../../../public/js/components/pages/views/nuevo.producto/llenado/existencias.js" defer></script>
 
-
-<script src="../../../public/js/components/pages/views/nuevo.producto/paginaS/existencias.js" defer></script>
-
-
-<script src="../../../public/js/components/pages/views/nuevo.producto/controlador.js" defer></script>
+<script src="../../../public/js/components/pages/views/nuevo.producto/guardado/final.js" defer></script>

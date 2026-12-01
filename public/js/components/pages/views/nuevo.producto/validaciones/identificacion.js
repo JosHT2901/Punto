@@ -6,36 +6,6 @@ function Validacion_Identificacion(opciones = {}) {
 
     const $inputCodigo = $('#input-codigo');
     const $inputSku = $('#input-sku');
-    const $seccion = $inputCodigo.closest('form, .js-paso-producto, #form-producto-identificacion');
-
-    if ($seccion.length) {
-        $seccion.find('.is-invalid, .input-error').removeClass('is-invalid input-error');
-        $seccion.find('.error-produ-msg').hide().text('');
-    } else {
-        $inputCodigo.removeClass('is-invalid input-error');
-        $inputSku.removeClass('is-invalid input-error');
-    }
-
-    const notificarError = (mensaje, $campo) => {
-        if ($campo && $campo.length) {
-            $campo.addClass('is-invalid input-error');
-            const $msg = $campo.closest('.row-gap-0, .flex-1, .form-group').find('.error-produ-msg').first();
-            if ($msg.length) {
-                $msg.text(mensaje).show();
-            }
-            const el = $campo.get(0);
-            if (el && typeof el.scrollIntoView === 'function') {
-                el.scrollIntoView({ behavior: 'smooth', block: 'center' });
-            }
-            $campo.trigger('focus');
-        }
-
-        if (typeof MostrarAlerta === 'function') {
-            MostrarAlerta(mensaje, 250, false);
-        } else {
-            console.warn(mensaje);
-        }
-    };
 
     const codigo = String($inputCodigo.val() || '').trim().toUpperCase();
     const sku = String($inputSku.val() || '').trim().toUpperCase();
@@ -48,12 +18,14 @@ function Validacion_Identificacion(opciones = {}) {
     }
 
     if (!codigo) {
-        notificarError('Ingresa el código del producto', $inputCodigo);
+        MostrarAlerta('Ingresa el código del producto', 250, false);
+        $('#input-codigo').focus();
         return false; // Detiene el avance del acordeón
     }
 
     if (!sku) {
-        notificarError('Ingresa el SKU del producto', $inputSku);
+        MostrarAlerta('Ingresa el SKU del producto', 250, false);
+        $('#input-sku').focus();
         return false; // Detiene el avance del acordeón
     }
 
@@ -81,61 +53,56 @@ function Validacion_Identificacion(opciones = {}) {
         const skuProd = String(duplicado.sku ?? duplicado.SKU ?? '').trim().toUpperCase();
 
         if (codProd === codigo) {
-            notificarError(`El código "${codigo}" ya existe en el catálogo.`, $inputCodigo);
+            MostrarAlerta(`El código "${codigo}" ya existe en el catálogo.`, 250, false);
+            $('#input-codigo').focus();
         } else {
-            notificarError(`El SKU "${sku}" ya existe en el catálogo.`, $inputSku);
+            MostrarAlerta(`El SKU "${sku}" ya existe en el catálogo.`, 250, false);
+            $('#input-sku').focus();
         }
         return false; // Detiene el avance por duplicidad
     }
 
     window.codigo = codigo;
     window.sku = sku;
+    window.borradorProducto = {
+        ...(window.borradorProducto || {}),
+        codigo,
+        sku
+    };
 
     const identificacionData = {
         codigo,
         sku
     };
 
-    window._estadoBorradorPayload = window._estadoBorradorPayload || {};
-    window._estadoBorradorPayload.identificacion = { ...identificacionData };
-
-    if (window.datos && typeof window.datos === 'object') {
-        window.datos.codigo = codigo;
-        window.datos.sku = sku;
-        window.datos.identificacion = { ...identificacionData };
-    }
-
-    if (typeof Guardar_Seccion_Borrador === 'function') {
-        const datosAEnviar = {
+    if (typeof Guardar_Borrador_JSON === 'function') {
+        Guardar_Borrador_JSON({
+            seccion: 'identificacion',
+            valorSeccion: identificacionData,
+            pasoActual,
             codigo,
-            sku,
-            identificacion: { ...identificacionData }
-        };
-
-        if (window.empaqueGlobal && Array.isArray(window.empaqueGlobal.niveles)) {
-            datosAEnviar.empaque = {
-                unidad_base: window.empaqueGlobal.unidad_base || 'PIEZA',
-                niveles: window.empaqueGlobal.niveles.map((n, idx) => ({ ...n, nivel: idx + 1 })),
-                total_piezas_nivel_1: window.empaqueGlobal.total_piezas_nivel_1 ?? 0
-            };
-        }
-
-        Guardar_Seccion_Borrador(
-            jQuery,
-            datosAEnviar,
-            {
-                pasoActual,
-                codigo,
-                reemplazarEmpaque: Boolean(datosAEnviar.empaque),
-                reemplazarNiveles: Boolean(datosAEnviar.empaque)
-            }
-        ).then((resp) => {
+            sku
+        }).then((resp) => {
             if (!resp) {
-                console.warn('No se pudo guardar el borrador de identificación.');
+                console.warn('No se pudo sincronizar el borrador de identificación con el servidor; quedó en JSON local.');
             }
         }).catch((err) => {
             console.error('Error al guardar borrador de identificación:', err);
         });
+    } else if (typeof Armar_JSON_Borrador === 'function') {
+        const { jsonObj, jsonString } = Armar_JSON_Borrador('identificacion', identificacionData, {
+            paso_actual: pasoActual,
+            codigo
+        });
+        console.log(jsonString);
+        if (typeof Guardar_Borrador_JSON_Local === 'function') {
+            Guardar_Borrador_JSON_Local(jsonObj, {
+                codigo,
+                sku,
+                paso_actual: pasoActual,
+                estado: window.borradorProducto?.estado || 'activo'
+            });
+        }
     }
 
     if (typeof ActualizarTimelineActivo === 'function' && siguienteSeccionTimeline) {

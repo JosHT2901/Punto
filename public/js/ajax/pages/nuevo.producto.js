@@ -3,9 +3,119 @@ function ExtraerDatosRespuesta(respuesta, valorPorDefecto) {
     if (!respuesta || respuesta.ok === false) {
         return valorPorDefecto;
     }
+    if (typeof respuesta.data === 'string') {
+        try {
+            return JSON.parse(respuesta.data);
+        } catch (_e) {
+            return respuesta.data;
+        }
+    }
     return respuesta.data !== undefined && respuesta.data !== null
         ? respuesta.data
         : valorPorDefecto;
+}
+
+function ClonarJSONSeguro(valor, respaldo = null) {
+    if (typeof Clonar_JSON_Seguro === 'function') {
+        return Clonar_JSON_Seguro(valor, respaldo);
+    }
+    try {
+        if (valor === undefined || valor === null) return respaldo;
+        return JSON.parse(JSON.stringify(valor));
+    } catch (_e) {
+        return respaldo;
+    }
+}
+
+function Crear_JSON_Local_Desde_Borrador(borrador, idFallback = null) {
+    if (!borrador || typeof borrador !== 'object') {
+        return null;
+    }
+
+    let datosObj = {};
+    if (typeof borrador.datos === 'string') {
+        try {
+            const parsed = JSON.parse(borrador.datos);
+            datosObj = parsed && typeof parsed === 'object' ? parsed : {};
+        } catch (_e) {
+            datosObj = {};
+        }
+    } else if (borrador.datos && typeof borrador.datos === 'object') {
+        datosObj = ClonarJSONSeguro(borrador.datos, {});
+    }
+
+    if (datosObj && typeof datosObj === 'object' && 'paso_actual' in datosObj) {
+        delete datosObj.paso_actual;
+    }
+
+    const normalizar = typeof Normalizar_Ref_Borrador === 'function'
+        ? Normalizar_Ref_Borrador
+        : (v) => (v !== undefined && v !== null && String(v).trim() !== '' && String(v).trim() !== '0' ? String(v).trim() : null);
+
+    const idBorrador = normalizar(borrador.ID) ?? normalizar(borrador.id_borrador) ?? normalizar(idFallback) ?? null;
+    const tokenBorrador = normalizar(borrador.token)
+        ?? normalizar(typeof Obtener_Token_Url_Borrador === 'function' ? Obtener_Token_Url_Borrador() : new URLSearchParams(window.location.search || '').get('token'))
+        ?? null;
+
+    const codigoFinal = borrador.codigo ?? datosObj.codigo ?? datosObj.identificacion?.codigo ?? null;
+    const skuFinal = borrador.sku ?? datosObj.identificacion?.sku ?? datosObj.sku ?? null;
+    const nombreFinal = borrador.nombre ?? datosObj.nombre ?? datosObj.basicos?.nombre ?? null;
+    const pasoFinal = borrador.paso_actual ?? 1;
+    const estadoFinal = borrador.estado ?? 'activo';
+
+    const paqueteLocal = {
+        id_borrador: idBorrador,
+        token: tokenBorrador,
+        codigo: codigoFinal,
+        sku: skuFinal,
+        nombre: nombreFinal,
+        paso_actual: pasoFinal,
+        estado: estadoFinal,
+        actualizado_local: new Date().toISOString(),
+        datos: ClonarJSONSeguro(datosObj, {})
+    };
+
+    const jsonString = JSON.stringify(paqueteLocal);
+
+    if (typeof Guardar_Borrador_JSON_Local === 'function') {
+        Guardar_Borrador_JSON_Local(datosObj, {
+            id_borrador: idBorrador,
+            token: tokenBorrador,
+            codigo: codigoFinal,
+            sku: skuFinal,
+            nombre: nombreFinal,
+            paso_actual: pasoFinal,
+            estado: estadoFinal
+        });
+    } else if (window.localStorage) {
+        try {
+            const ref = idBorrador || tokenBorrador || 'ultimo';
+            const clave = `borrador_producto_json_${ref}`;
+            window.localStorage.setItem(clave, jsonString);
+            window.localStorage.setItem('borrador_producto_json_ultimo', jsonString);
+        } catch (_err) {
+            // Ignora errores de cuota o privacidad del navegador
+        }
+    }
+
+    window._estadoBorradorJSON = ClonarJSONSeguro(datosObj, {});
+    window._estadoBorradorPayload = ClonarJSONSeguro(datosObj, {});
+    window.datos = window.datos && typeof window.datos === 'object'
+        ? { ...window.datos, ...ClonarJSONSeguro(datosObj, {}) }
+        : ClonarJSONSeguro(datosObj, {});
+
+    if (codigoFinal) window.codigo = codigoFinal;
+    if (skuFinal) window.sku = skuFinal;
+    if (nombreFinal) window.nombre = nombreFinal;
+
+    if (datosObj.empaque && typeof datosObj.empaque === 'object') {
+        window.empaqueGlobal = ClonarJSONSeguro(datosObj.empaque, null);
+    }
+
+    return {
+        paqueteLocal,
+        jsonString
+    };
 }
 
 // --- 1. Funciones individuales para cada petición (reutilizables) ---
@@ -81,7 +191,7 @@ async function ObtenerAtributosAPI() {
             '../../../src/controllers/php/controllers/categorias.php',
             { accion: 'obtener_atributos_por_categorias' }
         );
-        console.log(respuesta)
+        console.log(respuesta);
         return ExtraerDatosRespuesta(respuesta, []);
     } catch (error) {
         console.error("Error al obtener atributos:", error);
@@ -140,7 +250,11 @@ function ResolverIdBorradorDesdeUrl() {
         if (!token || typeof Descifrar_Payload !== 'function') {
             return null;
         }
-        return Descifrar_Payload(token) || null;
+        const descifrado = Descifrar_Payload(token);
+        if (typeof Normalizar_Ref_Borrador === 'function') {
+            return Normalizar_Ref_Borrador(descifrado);
+        }
+        return descifrado || null;
     } catch (error) {
         console.warn("No se pudo descifrar el token de borrador:", error);
         return null;
@@ -199,32 +313,53 @@ async function CargarDatosIniciales(dispararEvento = true) {
             ? resultados[9].value
             : {};
 
-            console.log('Datos iniciales listos:', {
-                categorias: window.categorias,
-                marcas: window.marcas,
-                sku: window.sku,
-                clavesSat: window.claves_productos,
-                impuestos: window.impuestos,
-                atributos: window.atributos,
-                sucursales: window.sucursales,
-                productos: window.productos,
-                unidades: window.unidades,
-                ajustes: window.ajustes,
-                idBorrador: IdBorrador
-            });
-
         if (IdBorrador && resultados[10]) {
             const respBorrador = resultados[10].status === 'fulfilled' ? resultados[10].value : null;
-            window.borradorProducto = ExtraerDatosRespuesta(respBorrador, null);
+            const borradorData = ExtraerDatosRespuesta(respBorrador, null);
+
+            if (borradorData && typeof borradorData === 'object') {
+                if (typeof borradorData.datos === 'string') {
+                    try {
+                        borradorData.datos = JSON.parse(borradorData.datos);
+                    } catch (_e) {
+                        borradorData.datos = {};
+                    }
+                }
+                if (borradorData.datos && typeof borradorData.datos === 'object' && 'paso_actual' in borradorData.datos) {
+                    delete borradorData.datos.paso_actual;
+                }
+                window.borradorProducto = borradorData;
+                const localInfo = Crear_JSON_Local_Desde_Borrador(borradorData, IdBorrador);
+                if (localInfo) {
+                    console.log('JSON local del borrador creado:', localInfo.jsonString);
+                }
+            } else {
+                window.borradorProducto = null;
+            }
         } else {
             window.borradorProducto = null;
         }
+
+        console.log('Datos iniciales listos:', {
+            categorias: window.categorias,
+            marcas: window.marcas,
+            sku: window.sku,
+            clavesSat: window.claves_productos,
+            impuestos: window.impuestos,
+            atributos: window.atributos,
+            sucursales: window.sucursales,
+            productos: window.productos,
+            unidades: window.unidades,
+            ajustes: window.ajustes,
+            idBorrador: IdBorrador,
+            borradorLocal: window._estadoBorradorJSON || null
+        });
 
         if (typeof OcultarCargando === 'function') {
             OcultarCargando();
         }
 
-        if (window.categorias === 0) {
+        if (window.categorias.length === 0) {
             MostrarMensajeConAccion(
                 'Primero crea una categoría',
                 false,
@@ -239,7 +374,7 @@ async function CargarDatosIniciales(dispararEvento = true) {
             return false;
         }
 
-        if (window.impuestos === 0) {
+        if (window.impuestos.length === 0) {
             MostrarMensajeConAccion(
                 'Primero crea un impuesto',
                 false,
@@ -254,7 +389,7 @@ async function CargarDatosIniciales(dispararEvento = true) {
             return false;
         }
 
-        if (window.sucursales === 0) {
+        if (window.sucursales.length === 0) {
             MostrarMensajeConAccion(
                 'Primero crea una sucursal',
                 false,

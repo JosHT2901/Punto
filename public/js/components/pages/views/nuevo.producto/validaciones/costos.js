@@ -1,125 +1,148 @@
 function Validacion_Costos(opciones = {}) {
+    const $ = window.jQuery || jQuery;
     const {
-        pasoActual = 7,
+        pasoActual = 6,
         siguienteSeccionTimeline = 'form-producto-precios'
     } = opciones;
 
     const $seccion = $('#form-producto-costos');
-    if (!$seccion.length) return false;
+    const $inputCosto = $('#input-costo-compra');
 
-    $seccion.find('.is-invalid, .input-error').removeClass('is-invalid input-error');
-    $seccion.find('.error-produ-msg').hide().text('');
-
-    const marcarError = (mensaje, $campo = null) => {
+    const mostrarErrorCosto = (mensaje, $campo = null) => {
+        if ($seccion.length) {
+            $seccion.find('.error-produ-msg').text(mensaje).show();
+        }
         if ($campo && $campo.length) {
             $campo.addClass('is-invalid input-error');
-            const $msg = $campo.closest('.row-gap-0, .flex-1').find('.error-produ-msg').first();
-            if ($msg.length) {
-                $msg.text(mensaje).show();
-            }
             const el = $campo.get(0);
             if (el && typeof el.scrollIntoView === 'function') {
                 el.scrollIntoView({ behavior: 'smooth', block: 'center' });
             }
             $campo.trigger('focus');
         }
-
         if (typeof MostrarAlerta === 'function') {
-            MostrarAlerta(mensaje, 230, false);
+            MostrarAlerta(mensaje, 250, false);
         } else {
             console.warn(mensaje);
         }
     };
 
-    const presVal = typeof Obtener_Valor_Presentacion_Compra === 'function'
-        ? Obtener_Valor_Presentacion_Compra()
-        : '';
-
-    if (!presVal) {
-        const $triggerPres = $('#select-presentacion-compra .custom-select-trigger').first();
-        marcarError(
-            'Selecciona una presentación de compra',
-            $triggerPres.length ? $triggerPres : $('#select-presentacion-compra')
-        );
-        return false; // Detiene el avance del acordeón
+    if ($seccion.length) {
+        $seccion.find('.is-invalid, .input-error').removeClass('is-invalid input-error');
+        $seccion.find('.error-produ-msg').hide().text('');
     }
 
-    const $inputCosto = $('#input-costo-compra');
-    const rawCosto = String($inputCosto.val() ?? '').trim();
-    const numCosto = parseFloat(rawCosto);
-
-    if (rawCosto === '' || !Number.isFinite(numCosto) || numCosto <= 0) {
-        marcarError('Ingresa un costo de compra mayor a 0', $inputCosto);
-        return false; // Detiene el avance del acordeón
-    }
-
-    const tipoMonto = String($('input[name="tipo_monto_impuestos"]:checked').val() || '').trim();
-    if (tipoMonto !== 'incluye' && tipoMonto !== 'antes') {
-        marcarError(
-            'Indica si el monto incluye o es antes de impuestos',
-            $('#producto-monto-incluye-impuestos')
-        );
-        return false; // Detiene el avance del acordeón
-    }
-
-    const empaqueActual = typeof Obtener_Empaque_Local_Para_Costos === 'function'
+    const empaqueEfectivo = typeof Obtener_Empaque_Local_Para_Costos === 'function'
         ? Obtener_Empaque_Local_Para_Costos()
-        : (window.empaqueGlobal || null);
+        : null;
 
+    const presentaciones = typeof Obtener_Presentaciones_Costos === 'function'
+        ? Obtener_Presentaciones_Costos(empaqueEfectivo)
+        : [];
+
+    const claveSeleccionada = typeof Obtener_Valor_Presentacion_Compra === 'function'
+        ? Obtener_Valor_Presentacion_Compra()
+        : String($('#select-presentacion-compra').attr('data-value') || $('#select-presentacion-compra').val() || '').trim();
+
+    if (!claveSeleccionada) {
+        mostrarErrorCosto(
+            'Selecciona la presentación de compra.',
+            $('#contenedor-presentacion-compra .custom-select-trigger').first()
+        );
+        return false;
+    }
+
+    const presValida = presentaciones.some((p) => String(p.clave) === String(claveSeleccionada));
+    if (!presValida && presentaciones.length > 0) {
+        mostrarErrorCosto(
+            'La presentación de compra seleccionada no corresponde con la estructura de empaque.',
+            $('#contenedor-presentacion-compra .custom-select-trigger').first()
+        );
+        return false;
+    }
+
+    const textoCosto = String($inputCosto.val() || '').replace(/,/g, '').trim();
+    const montoCosto = parseFloat(textoCosto);
+
+    if (!textoCosto || !Number.isFinite(montoCosto) || montoCosto <= 0) {
+        mostrarErrorCosto('Ingresa un costo de compra mayor a 0.', $inputCosto);
+        return false;
+    }
+
+    const tipoMonto = String(
+        $('input[name="tipo_monto_impuestos"]:checked').val() || 'incluye'
+    ).trim();
+
+    if (tipoMonto !== 'incluye' && tipoMonto !== 'antes') {
+        mostrarErrorCosto(
+            'Selecciona si el monto ingresado incluye impuestos o es antes de impuestos.',
+            $('input[name="tipo_monto_impuestos"]').first()
+        );
+        return false;
+    }
+
+    // Recalcula y obtiene el objeto de costos normalizado
     const estadoCostos = typeof Calcular_Y_Pintar_Costos === 'function'
-        ? Calcular_Y_Pintar_Costos(empaqueActual, {
-            omitirSelect: true,
-            valorPresentacion: presVal,
+        ? Calcular_Y_Pintar_Costos(empaqueEfectivo, {
+            omitirSelect: false,
+            valorPresentacion: claveSeleccionada,
             notificarCascada: true
         })
         : null;
 
-    if (!estadoCostos) {
-        return false; // Detiene el avance del acordeón
+    if (!estadoCostos || typeof estadoCostos !== 'object') {
+        mostrarErrorCosto('No se pudo calcular el desglose de costos.', $inputCosto);
+        return false;
     }
 
-    const costosLimpios = {
-        ...estadoCostos,
-        presentaciones: Array.isArray(estadoCostos.presentaciones)
-            ? estadoCostos.presentaciones.map((p) => ({ ...p }))
-            : []
-    };
+    const clonar = (val, respaldo) =>
+        typeof Clonar_JSON_Seguro === 'function'
+            ? Clonar_JSON_Seguro(val, respaldo)
+            : JSON.parse(JSON.stringify(val ?? respaldo));
+
+    const costosData = clonar(estadoCostos, estadoCostos);
 
     window._estadoBorradorPayload = window._estadoBorradorPayload || {};
-    window._estadoBorradorPayload.costos = costosLimpios;
+    window._estadoBorradorPayload.costos = clonar(costosData, costosData);
 
-    if (window.datos && typeof window.datos === 'object') {
-        window.datos.costos = costosLimpios;
+    if (window._estadoBorradorJSON && typeof window._estadoBorradorJSON === 'object') {
+        window._estadoBorradorJSON.costos = clonar(costosData, costosData);
     }
 
-    if (typeof Guardar_Seccion_Borrador === 'function') {
-        const datosAEnviar = {
-            costos: costosLimpios
-        };
+    if (window.datos && typeof window.datos === 'object') {
+        window.datos.costos = clonar(costosData, costosData);
+    }
 
-        if (window.empaqueGlobal && Array.isArray(window.empaqueGlobal.niveles)) {
-            datosAEnviar.empaque = {
-                unidad_base: window.empaqueGlobal.unidad_base || 'PIEZA',
-                niveles: window.empaqueGlobal.niveles.map((n, idx) => ({ ...n, nivel: idx + 1 })),
-                total_piezas_nivel_1: window.empaqueGlobal.total_piezas_nivel_1 ?? 0
-            };
-        }
+    const pasoFinal = Math.max(1, Math.min(10, Number(pasoActual) || 6));
 
-        Guardar_Seccion_Borrador(
-            jQuery,
-            datosAEnviar,
-            {
-                pasoActual,
-                reemplazarEmpaque: true,
-                reemplazarNiveles: true
-            }
-        ).then((resp) => {
+    if (typeof Guardar_Borrador_JSON === 'function') {
+        Guardar_Borrador_JSON({
+            seccion: 'costos',
+            valorSeccion: costosData,
+            pasoActual: pasoFinal
+        }).then((resp) => {
             if (!resp) {
-                console.warn('No se pudo guardar el borrador de costos.');
+                console.warn('No se pudo sincronizar el borrador de costos con el servidor; quedó en JSON local.');
             }
         }).catch((err) => {
             console.error('Error al guardar borrador de costos:', err);
         });
+    } else if (typeof Guardar_Borrador_JSON_Local === 'function') {
+        const baseActual = typeof Limpiar_Claves_Raiz_En_Datos === 'function'
+            ? Limpiar_Claves_Raiz_En_Datos(window._estadoBorradorJSON || {})
+            : { ...(window._estadoBorradorJSON || {}) };
+
+        Guardar_Borrador_JSON_Local(
+            { ...baseActual, costos: costosData },
+            {
+                paso_actual: pasoFinal,
+                estado: window.borradorProducto?.estado || 'activo'
+            }
+        );
+    }
+
+    if (typeof Disparar_Recalculo_Desde_Costos === 'function') {
+        Disparar_Recalculo_Desde_Costos({ recalcularCostos: false, recalcularPrecios: true });
     }
 
     if (typeof ActualizarTimelineActivo === 'function' && siguienteSeccionTimeline) {
@@ -127,4 +150,8 @@ function Validacion_Costos(opciones = {}) {
     }
 
     return true;
+}
+
+function Validacion_Informacion_Costos(opciones = {}) {
+    return Validacion_Costos(opciones);
 }

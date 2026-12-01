@@ -1,176 +1,192 @@
 function Validacion_Empaque(opciones = {}) {
+    const $ = window.jQuery || jQuery;
     const {
-        pasoDestino = 5,
-        siguienteSeccionTimeline = 'form-producto-costos-precios'
+        pasoActual =4,
+        siguienteSeccionTimeline = 'form-producto-fiscal'
     } = opciones;
 
     const $seccion = $('#form-producto-empaque');
     const $contenedor = $('#contenedor-niveles-empaque');
-    const $unidadBase = $('#empaque-unidad-base');
+    const $unidadBaseInput = $('#empaque-unidad-base');
+    const $pendientes = $('#empaque-pendientes');
 
-    if (!$seccion.length) {
-        return true;
-    }
-
-    $seccion.find('.is-invalid, .input-error').removeClass('is-invalid input-error');
-    $('#empaque-pendientes').empty().hide();
-
-    if (typeof Eventos_Pagina_Empaque === 'function') {
-        Eventos_Pagina_Empaque();
-    }
-
-    const alertarYMarcar = (mensaje, $campoError = null) => {
-        if ($campoError && $campoError.length) {
-            $campoError.addClass('is-invalid input-error');
-            const el = $campoError.get(0);
+    const notificarError = (mensaje, $campo = null) => {
+        if ($campo && $campo.length) {
+            $campo.addClass('is-invalid input-error');
+            const el = $campo.get(0);
             if (el && typeof el.scrollIntoView === 'function') {
                 el.scrollIntoView({ behavior: 'smooth', block: 'center' });
             }
-            $campoError.trigger('focus');
+            $campo.trigger('focus');
         }
 
         if (typeof MostrarAlerta === 'function') {
-            MostrarAlerta(mensaje, 230, false);
-        } else if (typeof MostrarMensaje === 'function') {
-            MostrarMensaje(mensaje, false, false, false);
+            MostrarAlerta(mensaje, 250, false);
         } else {
             console.warn(mensaje);
         }
     };
 
-    const unidadBase = String($unidadBase.val() || '').trim().toUpperCase();
+    if ($seccion.length) {
+        $seccion.find('.is-invalid, .input-error').removeClass('is-invalid input-error');
+    }
+
+    const unidadBase = String($unidadBaseInput.val() || window.empaqueGlobal?.unidad_base || 'PIEZA')
+        .trim()
+        .toUpperCase();
+
+    if ($unidadBaseInput.length && $unidadBaseInput.val() !== unidadBase) {
+        $unidadBaseInput.val(unidadBase);
+    }
+
     if (!unidadBase) {
-        alertarYMarcar('Debes indicar la unidad base (ej. PIEZA, KILO, LITRO)', $unidadBase);
-        return false; // Detiene el avance del acordeón
+        notificarError('Ingresa la unidad base del empaque (por ejemplo, PIEZA).', $unidadBaseInput);
+        return false;
     }
 
     const $filas = $contenedor.find('.js-nivel-empaque');
     if (!$filas.length) {
-        alertarYMarcar('Debes configurar al menos un nivel de empaque');
-        return false; // Detiene el avance del acordeón
+        notificarError('Agrega al menos un nivel de empaque.', $('#btn-agregar-nivel-empaque'));
+        return false;
     }
 
-    const nombresVistos = new Set();
-    let esValido = true;
+    // 1. Leer filas y validar nombre y cantidad (>= 2)
+    const filas = [];
+    let hayError = false;
 
     $filas.each(function (idx) {
-        const $fila = $(this);
+        if (hayError) return;
         const numeroNivel = idx + 1;
+        const $fila = $(this);
         const $inputNombre = $fila.find('.js-emp-nombre');
-        const $inputCantidad = $fila.find('.js-emp-qty');
+        const $inputQty = $fila.find('.js-emp-qty');
 
         const nombre = String($inputNombre.val() || '').trim().toUpperCase();
-        const cantidad = Number($inputCantidad.val());
+        if ($inputNombre.length && $inputNombre.val() !== nombre) {
+            $inputNombre.val(nombre);
+        }
+
+        const qtyLimpia = String($inputQty.val() || '').replace(/,/g, '').trim();
+        const cantidad = parseInt(qtyLimpia, 10);
 
         if (!nombre) {
-            alertarYMarcar(`Falta el nombre del nivel de empaque ${numeroNivel}`, $inputNombre);
-            esValido = false;
-            return false;
+            notificarError(`Falta el nombre del nivel ${numeroNivel}.`, $inputNombre);
+            hayError = true;
+            return;
         }
-
-        if (nombre === unidadBase) {
-            alertarYMarcar(
-                `El nombre del nivel ${numeroNivel} (${nombre}) no puede ser igual a la unidad base`,
-                $inputNombre
-            );
-            esValido = false;
-            return false;
-        }
-
-        if (nombresVistos.has(nombre)) {
-            alertarYMarcar(
-                `El nombre de empaque ${nombre} ya está usado en otro nivel`,
-                $inputNombre
-            );
-            esValido = false;
-            return false;
-        }
-
-        nombresVistos.add(nombre);
 
         if (!Number.isFinite(cantidad) || cantidad < 2) {
-            alertarYMarcar(
-                `La cantidad de ${nombre} (nivel ${numeroNivel}) debe ser al menos 2`,
-                $inputCantidad
+            notificarError(
+                `La cantidad del nivel ${numeroNivel} (${nombre}) debe ser mayor o igual a 2.`,
+                $inputQty
             );
-            esValido = false;
-            return false;
+            hayError = true;
         }
+
+        filas.push({
+            idx,
+            numeroNivel,
+            nombre,
+            cantidad,
+            piezasTotal: 0,
+            unidadSiguiente: ''
+        });
     });
 
-    if (!esValido) {
-        return false; // Detiene el avance del acordeón
+    if (hayError) {
+        return false;
     }
 
-    const fuenteEmpaque = window.empaqueGlobal || window._estadoBorradorPayload?.empaque || {
+    // 2. Calcular totales en unidades base de derecha a izquierda (del último nivel al nivel 1)
+    let multiplicadorAcumulado = 1;
+    for (let i = filas.length - 1; i >= 0; i--) {
+        const actual = filas[i];
+        const siguiente = i + 1 < filas.length ? filas[i + 1] : null;
+        actual.unidadSiguiente = siguiente ? siguiente.nombre : unidadBase;
+        actual.piezasTotal = actual.cantidad * multiplicadorAcumulado;
+        multiplicadorAcumulado = actual.piezasTotal;
+    }
+
+    const nivelesValidados = filas.map((item, idx) => {
+        const $fila = $filas.eq(idx);
+        $fila.find('.js-emp-piezas-total').val(item.piezasTotal);
+
+        return {
+            nivel: item.numeroNivel,
+            nombre: item.nombre,
+            cantidad: item.cantidad,
+            unidad_siguiente: item.unidadSiguiente,
+            piezas_total: item.piezasTotal
+        };
+    });
+
+    if ($pendientes.length) {
+        $pendientes.empty().hide();
+    }
+
+    const empaqueData = {
         unidad_base: unidadBase,
-        niveles: [],
-        total_piezas_nivel_1: 0
+        niveles: nivelesValidados,
+        total_piezas_nivel_1: nivelesValidados[0]?.piezas_total ?? 0
     };
 
-    const nivelesLimpios = (Array.isArray(fuenteEmpaque.niveles) ? fuenteEmpaque.niveles : []).map((niv, idx) => ({
-        nivel: idx + 1,
-        nombre: String(niv?.nombre || '').trim().toUpperCase(),
-        cantidad: Number(niv?.cantidad) || 0,
-        unidad_siguiente: String(niv?.unidad_siguiente || unidadBase).trim().toUpperCase(),
-        piezas_total: Number(niv?.piezas_total) || 0
-    }));
+    const clonar = (val, respaldo) =>
+        typeof Clonar_JSON_Seguro === 'function'
+            ? Clonar_JSON_Seguro(val, respaldo)
+            : JSON.parse(JSON.stringify(val ?? respaldo));
 
-    const estadoEmpaque = {
-        unidad_base: String(fuenteEmpaque.unidad_base || unidadBase).trim().toUpperCase() || unidadBase,
-        niveles: nivelesLimpios.map((n) => ({ ...n })),
-        total_piezas_nivel_1: nivelesLimpios[0]?.piezas_total ?? 0
-    };
-
-    window.empaqueGlobal = {
-        unidad_base: estadoEmpaque.unidad_base,
-        niveles: estadoEmpaque.niveles.map((n) => ({ ...n })),
-        total_piezas_nivel_1: estadoEmpaque.total_piezas_nivel_1
-    };
+    window.empaqueGlobal = clonar(empaqueData, empaqueData);
 
     if (window.datos && typeof window.datos === 'object') {
-        window.datos.empaque = {
-            unidad_base: estadoEmpaque.unidad_base,
-            niveles: estadoEmpaque.niveles.map((n) => ({ ...n })),
-            total_piezas_nivel_1: estadoEmpaque.total_piezas_nivel_1
-        };
+        window.datos.empaque = clonar(empaqueData, empaqueData);
     }
 
     window._estadoBorradorPayload = window._estadoBorradorPayload || {};
-    window._estadoBorradorPayload.empaque = {
-        unidad_base: estadoEmpaque.unidad_base,
-        niveles: estadoEmpaque.niveles.map((n) => ({ ...n })),
-        total_piezas_nivel_1: estadoEmpaque.total_piezas_nivel_1
-    };
+    window._estadoBorradorPayload.empaque = clonar(empaqueData, empaqueData);
 
-    console.log(estadoEmpaque)
-    if (typeof Guardar_Seccion_Borrador === 'function') {
-        Guardar_Seccion_Borrador(
-            jQuery,
-            {
-                empaque: {
-                    unidad_base: estadoEmpaque.unidad_base,
-                    niveles: estadoEmpaque.niveles.map((n) => ({ ...n })),
-                    total_piezas_nivel_1: estadoEmpaque.total_piezas_nivel_1
-                }
-            },
-            {
-                pasoActual: pasoDestino,
-                reemplazarEmpaque: true,
-                reemplazarNiveles: true
-            }
-        ).then((resp) => {
+    const pasoFinal = Math.max(1, Math.min(10, Number(pasoActual) || 4));
+
+    // 3. Persistir en localStorage y sincronizar con el servidor
+    if (typeof Guardar_Borrador_JSON === 'function') {
+        Guardar_Borrador_JSON({
+            seccion: 'empaque',
+            valorSeccion: empaqueData,
+            pasoActual: pasoFinal
+        }).then((resp) => {
             if (!resp) {
-                console.warn('No se pudo guardar el borrador de empaque.');
+                console.warn('No se pudo sincronizar el borrador de empaque con el servidor; quedó en JSON local.');
             }
         }).catch((err) => {
             console.error('Error al guardar borrador de empaque:', err);
+        });
+    } else if (typeof Guardar_Borrador_JSON_Local === 'function') {
+        const baseActual = typeof Limpiar_Claves_Raiz_En_Datos === 'function'
+            ? Limpiar_Claves_Raiz_En_Datos(window._estadoBorradorJSON || {})
+            : { ...(window._estadoBorradorJSON || {}) };
+
+        Guardar_Borrador_JSON_Local(
+            { ...baseActual, empaque: empaqueData },
+            {
+                paso_actual: pasoFinal,
+                estado: window.borradorProducto?.estado || 'activo'
+            }
+        );
+    }
+
+    // 4. Notificar cascada a costos y precios si aplica
+    if (typeof Sincronizar_Cascada_Empaque_Costos_Precios === 'function') {
+        Sincronizar_Cascada_Empaque_Costos_Precios({
+            origen: 'empaque',
+            recalcularCostos: true,
+            recalcularPrecios: true
         });
     }
 
     if (typeof ActualizarTimelineActivo === 'function' && siguienteSeccionTimeline) {
         ActualizarTimelineActivo(siguienteSeccionTimeline);
     }
-
+    
+    Eventos_Pagina_Fiscal()
+    Eventos_Pagina_Costos()
     return true;
 }

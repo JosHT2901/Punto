@@ -6,14 +6,14 @@ $(document)
         Eventos_Input_General()
         InicializarNuevoProducto()
         let pasoActual = 'form-producto-identificacion'
-        if (window.borradorProducto) {
-            console.log(window.borradorProducto)
-            Iniciar_llenado()
+        if(window.borradorProducto)
+        {
+            Iniciar_Llenado()
             pasoActual = window.borradorProducto.paso_actual
-            Actualizar_Span_Tiempo_Guardado(window.borradorProducto.fecha_actualizacion);
+            Actualizar_Texto_Guardado_Borrador(window.borradorProducto.fecha_actualizacion);
             Ir_A_Paso_Borrador(pasoActual);
         }
-
+       
         ActualizarTimelineActivo(pasoActual)
     })
 

@@ -1,28 +1,66 @@
+function Obtener_Datos_Borrador_Combinados_Fiscal(borrador = window.borradorProducto) {
+    const local = typeof Leer_Borrador_JSON_Local === 'function'
+        ? Leer_Borrador_JSON_Local(
+            borrador?.ID ?? borrador?.id_borrador ?? null,
+            borrador?.token ?? null
+        )
+        : null;
+
+    let datosBorrador = borrador?.datos;
+    if (typeof datosBorrador === 'string') {
+        try {
+            datosBorrador = JSON.parse(datosBorrador);
+        } catch (_e) {
+            datosBorrador = {};
+        }
+    }
+
+    const clonar = (val, respaldo) =>
+        typeof Clonar_JSON_Seguro === 'function'
+            ? Clonar_JSON_Seguro(val, respaldo)
+            : JSON.parse(JSON.stringify(val ?? respaldo));
+
+    const limpiar = (obj) =>
+        typeof Limpiar_Claves_Raiz_En_Datos === 'function'
+            ? Limpiar_Claves_Raiz_En_Datos(obj)
+            : clonar(obj, {});
+
+    return {
+        ...limpiar(typeof datosBorrador === 'object' && datosBorrador !== null ? datosBorrador : {}),
+        ...limpiar(typeof window.datos === 'object' && window.datos !== null ? window.datos : {}),
+        ...limpiar(typeof window._estadoBorradorPayload === 'object' && window._estadoBorradorPayload !== null ? window._estadoBorradorPayload : {}),
+        ...limpiar(typeof window._estadoBorradorJSON === 'object' && window._estadoBorradorJSON !== null ? window._estadoBorradorJSON : {}),
+        ...limpiar(typeof local?.datos === 'object' && local?.datos !== null ? local.datos : {})
+    };
+}
+
 function Obtener_Empaque_Local_Para_Fiscal(empaqueData = null) {
-    if (empaqueData && typeof empaqueData === 'object') {
+    if (empaqueData && typeof empaqueData === 'object' && Array.isArray(empaqueData.niveles)) {
         return empaqueData;
     }
 
-    if (window.empaqueGlobal && typeof window.empaqueGlobal === 'object' && Array.isArray(window.empaqueGlobal.niveles)) {
+    const datosCombinados = Obtener_Datos_Borrador_Combinados_Fiscal();
+    const fuente = empaqueData
+        ?? datosCombinados.empaque
+        ?? window.empaqueGlobal
+        ?? null;
+
+    if (fuente && typeof fuente === 'object' && Array.isArray(fuente.niveles)) {
+        const unidadBase = String(fuente.unidad_base || 'PIEZA').trim().toUpperCase() || 'PIEZA';
         return {
-            unidad_base: window.empaqueGlobal.unidad_base || 'PIEZA',
-            niveles: window.empaqueGlobal.niveles.map((n, idx) => ({
-                nivel: idx + 1,
+            unidad_base: unidadBase,
+            niveles: fuente.niveles.map((n, idx) => ({
+                nivel: Number(n?.nivel) > 0 ? Number(n.nivel) : idx + 1,
                 nombre: String(n?.nombre || '').trim().toUpperCase(),
                 cantidad: Number(n?.cantidad) || 0,
-                unidad_siguiente: String(n?.unidad_siguiente || window.empaqueGlobal.unidad_base || 'PIEZA').trim().toUpperCase(),
+                unidad_siguiente: String(n?.unidad_siguiente || unidadBase).trim().toUpperCase(),
                 piezas_total: Number(n?.piezas_total) || 0
             })),
-            total_piezas_nivel_1: window.empaqueGlobal.total_piezas_nivel_1 ?? (window.empaqueGlobal.niveles[0]?.piezas_total ?? 0)
+            total_piezas_nivel_1: Number(fuente.total_piezas_nivel_1 ?? fuente.niveles[0]?.piezas_total ?? 0) || 0
         };
     }
 
-    return (
-        window._estadoBorradorPayload?.empaque ??
-        window.datos?.empaque ??
-        window.borradorProducto?.datos?.empaque ??
-        null
-    );
+    return fuente;
 }
 
 function Eventos_Pagina_Fiscal() {
@@ -73,11 +111,12 @@ function Eventos_Pagina_Fiscal() {
 
 function Pintar_Select_Perfiles_Impuesto() {
     const listaPerfiles = Array.isArray(window.impuestos) ? window.impuestos : [];
-    const valorActual =
-        window._estadoBorradorPayload?.fiscal?.perfil_impuesto ??
-        window.borradorProducto?.datos?.fiscal?.perfil_impuesto ??
-        $('#select-perfil-impuesto').val() ??
-        '';
+    const datosCombinados = Obtener_Datos_Borrador_Combinados_Fiscal();
+    const valorActual = String(
+        datosCombinados.fiscal?.perfil_impuesto
+        ?? $('#select-perfil-impuesto').val()
+        ?? ''
+    ).trim();
 
     if (typeof InsertarCustomSelect === 'function') {
         InsertarCustomSelect({
@@ -86,7 +125,7 @@ function Pintar_Select_Perfiles_Impuesto() {
             placeholder: 'Selecciona un perfil de impuesto',
             valorInicial: valorActual,
             opciones: listaPerfiles.map((item) => ({
-                value: item.id,
+                value: item.id ?? item.ID,
                 text: item.nombre
             })),
             buscador: false,
@@ -136,7 +175,7 @@ function Pintar_Detalle_Perfil_Impuesto(idPerfil = null) {
         return;
     }
 
-    const perfil = listaPerfiles.find((item) => String(item?.id ?? '') === idStr) || null;
+    const perfil = listaPerfiles.find((item) => String(item?.id ?? item?.ID ?? '') === idStr) || null;
     if (!perfil) {
         $titulo.text('Perfil de impuesto');
         if ($estado.length) $estado.text('No encontrado');
@@ -161,7 +200,7 @@ function Pintar_Detalle_Perfil_Impuesto(idPerfil = null) {
         return `$${n.toLocaleString('es-MX', { minimumFractionDigits: 2, maximumFractionDigits: 4 })}`;
     };
 
-    const nombrePerfil = Escapar_HTML_Fiscal(perfil.nombre || `Perfil #${perfil.id}`);
+    const nombrePerfil = Escapar_HTML_Fiscal(perfil.nombre || `Perfil #${perfil.id ?? perfil.ID ?? idStr}`);
     const estadoPerfil = String(perfil.estado || 'activo').toLowerCase();
 
     $titulo.text(nombrePerfil);
@@ -242,17 +281,20 @@ function Sincronizar_Estado_Fiscal() {
         unidades_sat: unidadesSat
     };
 
+    const clonar = (val, respaldo) =>
+        typeof Clonar_JSON_Seguro === 'function'
+            ? Clonar_JSON_Seguro(val, respaldo)
+            : JSON.parse(JSON.stringify(val ?? respaldo));
+
     window._estadoBorradorPayload = window._estadoBorradorPayload || {};
-    window._estadoBorradorPayload.fiscal = {
-        ...estadoFiscal,
-        unidades_sat: { ...unidadesSat }
-    };
+    window._estadoBorradorPayload.fiscal = clonar(estadoFiscal, estadoFiscal);
+
+    if (window._estadoBorradorJSON && typeof window._estadoBorradorJSON === 'object') {
+        window._estadoBorradorJSON.fiscal = clonar(estadoFiscal, estadoFiscal);
+    }
 
     if (window.datos && typeof window.datos === 'object') {
-        window.datos.fiscal = {
-            ...estadoFiscal,
-            unidades_sat: { ...unidadesSat }
-        };
+        window.datos.fiscal = clonar(estadoFiscal, estadoFiscal);
     }
 
     return estadoFiscal;
@@ -268,11 +310,12 @@ function Escapar_HTML_Fiscal(texto = '') {
 }
 
 function Pintar_Select_Objetos_Impuesto() {
-    const objetoActual =
-        window._estadoBorradorPayload?.fiscal?.objeto_impuesto ??
-        window.borradorProducto?.datos?.fiscal?.objeto_impuesto ??
-        $('#select-objeto-impuesto').val() ??
-        '';
+    const datosCombinados = Obtener_Datos_Borrador_Combinados_Fiscal();
+    const objetoActual = String(
+        datosCombinados.fiscal?.objeto_impuesto
+        ?? $('#select-objeto-impuesto').val()
+        ?? ''
+    ).trim();
 
     if (typeof InsertarCustomSelect === 'function') {
         InsertarCustomSelect({
@@ -338,12 +381,14 @@ function Pintar_Unidades_SAT_Empaque(empaqueData = null) {
             .sort((a, b) => Number(a?.nivel ?? 0) - Number(b?.nivel ?? 0))
         : [];
 
-    // Recuperar valores previos (de _estadoBorradorPayload, window.datos, borradorProducto y del DOM actual)
+    const datosCombinados = Obtener_Datos_Borrador_Combinados_Fiscal();
     const valoresPrevios = {};
     const fuentesGuardadas = [
+        datosCombinados.fiscal?.unidades_sat,
         window.datos?.fiscal?.unidades_sat,
         window.borradorProducto?.datos?.fiscal?.unidades_sat,
-        window._estadoBorradorPayload?.fiscal?.unidades_sat
+        window._estadoBorradorPayload?.fiscal?.unidades_sat,
+        window._estadoBorradorJSON?.fiscal?.unidades_sat
     ];
 
     fuentesGuardadas.forEach((unidadesGuardadas) => {
@@ -487,107 +532,4 @@ function Vincular_Autocompletado_Unidades_SAT() {
 
             Sincronizar_Estado_Fiscal();
         });
-}
-
-function Llenar_Datos_Informacion_Fiscal(fiscalData = null) {
-    const fiscal = fiscalData && typeof fiscalData === 'object'
-        ? fiscalData
-        : (window.datos?.fiscal ?? window.borradorProducto?.datos?.fiscal ?? null);
-
-    if (!fiscal || typeof fiscal !== 'object') {
-        return false;
-    }
-
-    window._estadoBorradorPayload = window._estadoBorradorPayload || {};
-    window._estadoBorradorPayload.fiscal = {
-        ...fiscal,
-        unidades_sat: fiscal.unidades_sat && typeof fiscal.unidades_sat === 'object'
-            ? { ...fiscal.unidades_sat }
-            : {}
-    };
-
-    // Clave SAT principal
-    const claveSat = String(fiscal.clave_sat ?? '').trim();
-    const textoSat = String(fiscal.clave_sat_texto || claveSat || '').trim();
-
-    const $inputSat = $('#input-clave-sat');
-    if ($inputSat.length) {
-        $inputSat.val(textoSat);
-        if (claveSat) {
-            $inputSat.attr('data-id', claveSat).data('id', claveSat);
-        } else {
-            $inputSat.removeAttr('data-id').removeData('id');
-        }
-    }
-
-    // Perfil de impuesto y detalle
-    const perfilImpuesto = String(fiscal.perfil_impuesto ?? '').trim();
-    if (perfilImpuesto) {
-        if (window.CustomSelect && typeof window.CustomSelect.setValue === 'function') {
-            window.CustomSelect.setValue('#contenedor-perfil-impuesto', perfilImpuesto);
-            window.CustomSelect.setValue('#select-perfil-impuesto', perfilImpuesto);
-        }
-        $('#select-perfil-impuesto').val(perfilImpuesto);
-    }
-    if (typeof Pintar_Detalle_Perfil_Impuesto === 'function') {
-        Pintar_Detalle_Perfil_Impuesto(perfilImpuesto || null);
-    }
-
-    // Objeto de impuesto
-    const objetoImpuesto = String(fiscal.objeto_impuesto ?? '').trim();
-    if (objetoImpuesto) {
-        if (window.CustomSelect && typeof window.CustomSelect.setValue === 'function') {
-            window.CustomSelect.setValue('#contenedor-objeto-impuesto', objetoImpuesto);
-            window.CustomSelect.setValue('#select-objeto-impuesto', objetoImpuesto);
-        }
-        $('#select-objeto-impuesto').val(objetoImpuesto);
-    }
-
-    // Repintar filas de unidades SAT desde window.empaqueGlobal / empaque actual
-    if (typeof Pintar_Unidades_SAT_Empaque === 'function') {
-        Pintar_Unidades_SAT_Empaque(Obtener_Empaque_Local_Para_Fiscal());
-    }
-
-    // Asignar valor y data-id en cada input .js-unidad-sat-input
-    const unidadesGuardadas = fiscal.unidades_sat && typeof fiscal.unidades_sat === 'object'
-        ? fiscal.unidades_sat
-        : {};
-
-    $('#contenedor-unidades-sat .js-unidad-sat-row').each(function () {
-        const $fila = $(this);
-        const $inputUnidad = $fila.find('.js-unidad-sat-input');
-        const presentacion = String($fila.attr('data-presentacion') || '').trim();
-        const guardada = unidadesGuardadas[presentacion];
-
-        if (!guardada || !$inputUnidad.length) return;
-
-        const textoUnidad = typeof guardada === 'object'
-            ? String(guardada.texto || guardada.clave_sat || guardada.unidad_id || '').trim()
-            : String(guardada).trim();
-
-        const idUnidad = typeof guardada === 'object'
-            ? String(guardada.unidad_id || guardada.clave_sat || '').trim()
-            : String(guardada).trim();
-
-        if (textoUnidad) {
-            $inputUnidad.val(textoUnidad);
-        }
-
-        if (idUnidad) {
-            $inputUnidad
-                .attr('data-id', idUnidad)
-                .attr('data-unidad-sat-id', idUnidad)
-                .data('id', idUnidad);
-        } else {
-            $inputUnidad
-                .removeAttr('data-id data-unidad-sat-id')
-                .removeData('id');
-        }
-    });
-
-    if (typeof Sincronizar_Estado_Fiscal === 'function') {
-        Sincronizar_Estado_Fiscal();
-    }
-
-    return true;
 }

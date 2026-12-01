@@ -18,12 +18,46 @@
  *   07-precios-cascada.js
  * ========================================================================== */
 
-const MARGEN_GENERAL_DEFECTO = 30;
+window.MARGEN_GENERAL_DEFECTO = Number.isFinite(parseFloat(window.MARGEN_GENERAL_DEFECTO))
+    ? parseFloat(window.MARGEN_GENERAL_DEFECTO)
+    : 30;
+var MARGEN_GENERAL_DEFECTO = window.MARGEN_GENERAL_DEFECTO;
 
 if (typeof window.Escapar_HTML_Precios !== 'function') {
     window.Escapar_HTML_Precios = function (valor) {
         const mapa = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
         return String(valor ?? '').replace(/[&<>"']/g, (c) => mapa[c]);
+    };
+}
+
+function _Leer_Datos_Combinados_Utilidades_Precios() {
+    const local = typeof Leer_Borrador_JSON_Local === 'function'
+        ? Leer_Borrador_JSON_Local(
+            window.borradorProducto?.ID ?? window.borradorProducto?.id_borrador ?? null,
+            window.borradorProducto?.token ?? null
+        )
+        : null;
+
+    let datosSrv = window.borradorProducto?.datos;
+    if (typeof datosSrv === 'string') {
+        try {
+            datosSrv = JSON.parse(datosSrv);
+        } catch (_e) {
+            datosSrv = {};
+        }
+    }
+
+    const limpiar = (obj) =>
+        typeof Limpiar_Claves_Raiz_En_Datos === 'function'
+            ? Limpiar_Claves_Raiz_En_Datos(obj)
+            : (obj && typeof obj === 'object' ? obj : {});
+
+    return {
+        ...limpiar(datosSrv),
+        ...limpiar(window.datos),
+        ...limpiar(window._estadoBorradorPayload),
+        ...limpiar(window._estadoBorradorJSON),
+        ...limpiar(local?.datos)
     };
 }
 
@@ -68,22 +102,32 @@ if (typeof window.Obtener_Config_Moneda_Y_Redondeo !== 'function') {
 
 /** Convierte a número tolerando separadores de miles ("1,234.50"). */
 function Parsear_Numero_Precios(valor, defecto = 0) {
-    const n = parseFloat(String(valor ?? '').replace(/,/g, ''));
+    if (typeof valor === 'number') {
+        return Number.isFinite(valor) ? valor : defecto;
+    }
+    const limp = String(valor ?? '').replace(/[^0-9.-]/g, '').trim();
+    if (!limp || limp === '-' || limp === '.' || limp === '-.') {
+        return defecto;
+    }
+    const n = parseFloat(limp);
     return Number.isFinite(n) ? n : defecto;
 }
 
 /** Formatea un valor para un input numérico (usa InputService si existe). */
-function Formatear_Input_Precios(valor, decimales) {
+function Formatear_Input_Precios(valor, decimales = 2) {
+    const num = Parsear_Numero_Precios(valor, 0);
+    const dec = Math.max(0, parseInt(decimales, 10) || 0);
     if (typeof InputService !== 'undefined' && typeof InputService.formatearNumero === 'function') {
-        return InputService.formatearNumero(valor, decimales);
+        return InputService.formatearNumero(num, dec);
     }
-    const num = Number(valor) || 0;
-    return decimales === 0 ? String(Math.round(num)) : num.toFixed(decimales);
+    return dec === 0 ? String(Math.round(num)) : num.toFixed(dec);
 }
 
 /** Aplica el redondeo automático al entero más cercano si está activo. */
-function Redondear_Precio_Si_Aplica(precio, cfgMoneda) {
-    return cfgMoneda.redondearPrecios && precio > 0 ? Math.max(1, Math.round(precio)) : precio;
+function Redondear_Precio_Si_Aplica(precio, cfgMoneda = null) {
+    const cfg = cfgMoneda || Obtener_Config_Moneda_Y_Redondeo();
+    const num = Math.max(0, Parsear_Numero_Precios(precio, 0));
+    return cfg?.redondearPrecios && num > 0 ? Math.max(1, Math.round(num)) : num;
 }
 
 /**
@@ -91,12 +135,15 @@ function Redondear_Precio_Si_Aplica(precio, cfgMoneda) {
  */
 function Formatear_Moneda_Precios(valor, cfgMoneda = null) {
     const cfg = cfgMoneda || Obtener_Config_Moneda_Y_Redondeo();
-    const num = Math.round(Parsear_Numero_Precios(valor, 0) * 100) / 100; // evita "-0.00"
-    const formateado = Math.abs(num).toLocaleString(cfg.locale, {
-        minimumFractionDigits: 2,
-        maximumFractionDigits: 2
+    const rawNum = Parsear_Numero_Precios(valor, 0);
+    const dec = cfg?.redondearPrecios ? 0 : 2;
+    const factor = Math.pow(10, dec);
+    const num = Math.round(rawNum * factor) / factor; // evita "-0.00"
+    const formateado = Math.abs(num).toLocaleString(cfg.locale || 'es-MX', {
+        minimumFractionDigits: dec,
+        maximumFractionDigits: dec
     });
-    return `${num < 0 ? '-' : ''}${cfg.simboloMoneda}${formateado}`;
+    return `${num < 0 ? '-' : ''}${cfg.simboloMoneda || '$'}${formateado}`;
 }
 
 /* -------------------------------------------------------------------------
@@ -107,12 +154,16 @@ function Formatear_Moneda_Precios(valor, cfgMoneda = null) {
  * Obtiene el código general del producto (del Paso 1 o del borrador).
  */
 function Obtener_Codigo_General_Producto() {
+    const combinados = _Leer_Datos_Combinados_Utilidades_Precios();
+    const ident = combinados.identificacion && typeof combinados.identificacion === 'object'
+        ? combinados.identificacion
+        : {};
+
     return String(
         $('#input-codigo').val() ||
         $('#codigo-producto').val() ||
-        window._estadoBorradorPayload?.identificacion?.codigo ||
-        window._estadoBorradorPayload?.identificacion?.sku ||
-        window.borradorProducto?.datos?.identificacion?.codigo ||
+        ident.codigo ||
+        ident.sku ||
         ''
     )
         .trim()
@@ -133,6 +184,7 @@ function Resolver_Codigo_Presentacion(codigoCapturado = '') {
  * (`data-codigo-general`); solo cuenta como propio si el usuario lo cambió.
  */
 function Leer_Codigo_Propio_Tarjeta($card) {
+    if (!$card || !$card.length) return '';
     const $inp = $card.find('.js-precio-codigo');
     const valor = String($inp.val() || '').trim().toUpperCase();
     const base = String($inp.attr('data-codigo-general') || '').trim().toUpperCase();
@@ -155,16 +207,22 @@ function Obtener_Margen_General() {
     const delBoton = parseFloat($btn.attr('data-m'));
     if (Number.isFinite(delBoton) && delBoton >= 0) return delBoton;
 
-    const guardado = parseFloat(window._estadoBorradorPayload?.precios?.margen_general);
+    const combinados = _Leer_Datos_Combinados_Utilidades_Precios();
+    const guardado = parseFloat(combinados?.precios?.margen_general);
     return Number.isFinite(guardado) && guardado >= 0 ? guardado : MARGEN_GENERAL_DEFECTO;
 }
 
 /** Resalta el botón de margen que coincide con el margen general (si existe). */
 function Marcar_Boton_Margen_Activo(margen) {
+    const target = Parsear_Numero_Precios(margen, NaN);
     const $botones = $('#botones-margen-general [data-m]');
     $botones.removeClass('active is-active selected btn-primary').addClass('btn-secondary');
+    if (!Number.isFinite(target)) return;
+
     $botones
-        .filter(function () { return parseFloat($(this).attr('data-m')) === margen; })
+        .filter(function () {
+            return Math.abs(parseFloat($(this).attr('data-m')) - target) < 0.0001;
+        })
         .first()
         .removeClass('btn-secondary')
         .addClass('active is-active selected btn-primary');

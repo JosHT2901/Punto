@@ -9,7 +9,7 @@ window.empaqueGlobal = window.empaqueGlobal || {
  * - Calcula de abajo hacia arriba cuántas unidades base contiene cada nivel.
  * - Actualiza etiquetas ("contiene X [SIGUIENTE_NIVEL]"), badges, nombres e índices.
  * - Permite agregar o eliminar niveles (hasta un máximo de 3).
- * - Actualiza window.empaqueGlobal, window._estadoBorradorPayload.empaque y dispara la cascada.
+ * - Actualiza window.empaqueGlobal, window._estadoBorradorJSON.empaque, window._estadoBorradorPayload.empaque y dispara la cascada.
  */
 function Eventos_Pagina_Empaque() {
     const $seccion = $('#form-producto-empaque');
@@ -27,6 +27,11 @@ function Eventos_Pagina_Empaque() {
     const cfgMoneda = typeof Obtener_Config_Moneda_Y_Redondeo === 'function'
         ? Obtener_Config_Moneda_Y_Redondeo()
         : { locale: 'es-MX' };
+
+    const clonar = (val, respaldo) =>
+        typeof Clonar_JSON_Seguro === 'function'
+            ? Clonar_JSON_Seguro(val, respaldo)
+            : JSON.parse(JSON.stringify(val ?? respaldo));
 
     const escapar = (txt) =>
         typeof Escapar_HTML_Precios === 'function'
@@ -80,7 +85,8 @@ function Eventos_Pagina_Empaque() {
         $filas.each(function (idx) {
             const $fila = $(this);
             const nombre = String($fila.find('.js-emp-nombre').val() || '').trim().toUpperCase();
-            const cantidadRaw = parseInt($fila.find('.js-emp-qty').val(), 10);
+            const qtyTexto = String($fila.find('.js-emp-qty').val() || '').replace(/,/g, '').trim();
+            const cantidadRaw = parseInt(qtyTexto, 10);
             const cantidad = Number.isFinite(cantidadRaw) && cantidadRaw > 0 ? cantidadRaw : 0;
 
             filasRaw.push({
@@ -141,10 +147,10 @@ function Eventos_Pagina_Empaque() {
 
             $fila.find('.js-emp-unidad-siguiente span').text(item.unidadSiguienteTexto);
 
-            const unidadBasePlural = pluralizarSimple(unidadBase, item.piezasTotal);
+            const unidadBasePlural = pluralizarSimple(unidadBase, item.piezasTotal).toLowerCase();
             if (item.piezasTotal > 0) {
                 $fila.find('.js-emp-total-base').text(
-                    `= ${item.piezasTotal.toLocaleString(cfgMoneda.locale)} ${unidadBasePlural.toLowerCase()}`
+                    `= ${item.piezasTotal.toLocaleString(cfgMoneda.locale)} ${unidadBasePlural}`
                 );
             } else {
                 $fila.find('.js-emp-total-base').text('= 0');
@@ -207,27 +213,18 @@ function Eventos_Pagina_Empaque() {
             total_piezas_nivel_1: nivelesFormateados[0]?.piezas_total ?? 0
         };
 
-        // Reemplaza por completo la variable global de empaque
-        window.empaqueGlobal = {
-            unidad_base: estadoEmpaque.unidad_base,
-            niveles: estadoEmpaque.niveles.map((n) => ({ ...n })),
-            total_piezas_nivel_1: estadoEmpaque.total_piezas_nivel_1
-        };
+        window.empaqueGlobal = clonar(estadoEmpaque, estadoEmpaque);
 
         if (window.datos && typeof window.datos === 'object') {
-            window.datos.empaque = {
-                unidad_base: estadoEmpaque.unidad_base,
-                niveles: estadoEmpaque.niveles.map((n) => ({ ...n })),
-                total_piezas_nivel_1: estadoEmpaque.total_piezas_nivel_1
-            };
+            window.datos.empaque = clonar(estadoEmpaque, estadoEmpaque);
         }
 
         window._estadoBorradorPayload = window._estadoBorradorPayload || {};
-        window._estadoBorradorPayload.empaque = {
-            unidad_base: estadoEmpaque.unidad_base,
-            niveles: estadoEmpaque.niveles.map((n) => ({ ...n })),
-            total_piezas_nivel_1: estadoEmpaque.total_piezas_nivel_1
-        };
+        window._estadoBorradorPayload.empaque = clonar(estadoEmpaque, estadoEmpaque);
+
+        if (window._estadoBorradorJSON && typeof window._estadoBorradorJSON === 'object') {
+            window._estadoBorradorJSON.empaque = clonar(estadoEmpaque, estadoEmpaque);
+        }
 
         if (dispararCascada) {
             notificarCascadaEmpaque(estadoEmpaque);
@@ -273,7 +270,9 @@ function Eventos_Pagina_Empaque() {
         .on('click.empaque', '.js-eliminar-nivel', function () {
             const $filas = $contenedor.find('.js-nivel-empaque');
             if ($filas.length <= 1) {
-                MostrarAlerta('Debe conservarse al menos un nivel de empaque.', 250, false);
+                if (typeof MostrarAlerta === 'function') {
+                    MostrarAlerta('Debe conservarse al menos un nivel de empaque.', 250, false);
+                }
                 return;
             }
 
@@ -283,119 +282,4 @@ function Eventos_Pagina_Empaque() {
 
     // Cálculo inicial al montar/activar la sección
     obtenerDatosEmpaque({ dispararCascada: true });
-}
-
-
-function Cargar_Empaque_Desde_Borrador() {
-    const empaqueData = window.datos?.empaque ?? window.borradorProducto?.datos?.empaque ?? window.empaqueGlobal;
-    const $seccion = $('#form-producto-empaque');
-    const $contenedor = $('#contenedor-niveles-empaque');
-    const $unidadBaseInput = $('#empaque-unidad-base');
-    const plantillaHtml = $('#plantilla-nivel-empaque').html() || '';
-
-    if (!$seccion.length || !$contenedor.length) {
-        return false;
-    }
-
-    const origen = empaqueData && typeof empaqueData === 'object'
-        ? empaqueData
-        : (window.datos?.empaque ?? window.borradorProducto?.datos?.empaque ?? null);
-
-    if (!origen || typeof origen !== 'object') {
-        return false;
-    }
-
-    const cfgMoneda = typeof Obtener_Config_Moneda_Y_Redondeo === 'function'
-        ? Obtener_Config_Moneda_Y_Redondeo()
-        : { locale: 'es-MX' };
-
-    const pluralizarBase = (texto, cantidad) => {
-        const limp = String(texto || 'PIEZA').trim().toUpperCase() || 'PIEZA';
-        if (cantidad === 1) return limp.toLowerCase();
-        if (/(S|X|Z)$/.test(limp)) return limp.toLowerCase();
-        if (/(R|L|N|D)$/.test(limp)) return `${limp.toLowerCase()}es`;
-        return `${limp.toLowerCase()}s`;
-    };
-
-    const unidadBase = String(origen.unidad_base || 'PIEZA').trim().toUpperCase() || 'PIEZA';
-    const nivelesRaw = Array.isArray(origen.niveles) ? origen.niveles : [];
-
-    const nivelesOrdenados = [...nivelesRaw].sort((a, b) => {
-        const na = Number(a?.nivel ?? 0);
-        const nb = Number(b?.nivel ?? 0);
-        return na - nb;
-    });
-
-    if ($unidadBaseInput.length) {
-        $unidadBaseInput.val(unidadBase);
-    }
-
-    $contenedor.empty();
-
-    nivelesOrdenados.forEach((niv, idx) => {
-        const numeroNivel = Number(niv?.nivel) > 0 ? Number(niv.nivel) : idx + 1;
-        const nombre = String(niv?.nombre || '').trim().toUpperCase();
-        const cantidad = Number(niv?.cantidad);
-        const cantidadLimpia = Number.isFinite(cantidad) && cantidad > 0 ? cantidad : '';
-        const piezasTotal = Number(niv?.piezas_total);
-        const piezasLimpia = Number.isFinite(piezasTotal) && piezasTotal > 0 ? piezasTotal : '';
-
-        let $fila;
-        if (plantillaHtml) {
-            const htmlFila = plantillaHtml
-                .replace(/__N__/g, String(numeroNivel))
-                .replace(/__I__/g, String(idx));
-            $fila = $(htmlFila);
-        } else {
-            $fila = $(`
-                <div class="w-p-100 flex flex-wrap items-center p-3 rounded-8 col-gap-2 bg-gray-100 row-gap-2 nivel-empaque-row js-nivel-empaque" data-nivel="${numeroNivel}">
-                    <div class="flex justify-center items-center h-25 w-25 bg-primary rounded-3xl fw-600 shrink-0 js-nivel-badge"><span>${numeroNivel}</span></div>
-                    <div class="w-150">
-                        <input type="text" name="empaque[niveles][${idx}][nombre]" class="w-p-100 h-40 ml-input-name input-letras input-mayus input-50 js-emp-nombre" value="">
-                    </div>
-                    <div class="flex items-center fw-500 fs-3 text-gray-500"><span>contiene</span></div>
-                    <div class="w-100">
-                        <input type="text" name="empaque[niveles][${idx}][cantidad]" class="w-p-100 h-40 fw-600 input-decimal js-emp-qty" value="">
-                    </div>
-                    <div class="flex items-center fw-700 fs-3 text-gray-800 js-emp-unidad-siguiente"><span></span></div>
-                    <div class="bg-success-soft text-success-dark fw-700 px-3 py-2 fs-2 rounded-8 js-emp-total-base" style="margin-left: auto;"></div>
-                    <input type="hidden" name="empaque[niveles][${idx}][piezas_total]" value="" class="js-emp-piezas-total">
-                    <button type="button" class="btn w-30 h-30 btn-secondary rounded-md flex-center cursor-pointer shrink-0 js-eliminar-nivel" title="Quitar nivel">
-                        <i class="fs-4 ph ph-x"></i>
-                    </button>
-                </div>
-            `);
-        }
-
-        $fila.find('.js-emp-nombre').val(nombre);
-        $fila.find('.js-emp-qty').val(cantidadLimpia);
-        $fila.find('.js-emp-piezas-total').val(piezasLimpia);
-
-        if (piezasLimpia !== '') {
-            $fila.find('.js-emp-total-base').text(
-                `= ${piezasLimpia.toLocaleString(cfgMoneda.locale)} ${pluralizarBase(unidadBase, piezasLimpia)}`
-            );
-        } else {
-            $fila.find('.js-emp-total-base').text('= 0');
-        }
-
-        $contenedor.append($fila);
-    });
-
-    if (typeof Eventos_Pagina_Empaque === 'function') {
-        Eventos_Pagina_Empaque();
-    }
-
-    // Asegura el texto exacto "= 20 piezas" si `Eventos_Pagina_Empaque` no recalculó por formato del input
-    $contenedor.find('.js-nivel-empaque').each(function (idx) {
-        const $fila = $(this);
-        const totalActual = Number($fila.find('.js-emp-piezas-total').val() || nivelesOrdenados[idx]?.piezas_total || 0);
-        if (totalActual > 0) {
-            $fila.find('.js-emp-total-base').text(
-                `= ${totalActual.toLocaleString(cfgMoneda.locale)} ${pluralizarBase(unidadBase, totalActual)}`
-            );
-        }
-    });
-
-    return true;
 }

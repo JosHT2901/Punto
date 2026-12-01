@@ -1,3 +1,78 @@
+function _Clonar_Atributos_Seguro(val, respaldo) {
+    if (typeof Clonar_JSON_Seguro === 'function') {
+        return Clonar_JSON_Seguro(val, respaldo);
+    }
+    try {
+        return JSON.parse(JSON.stringify(val ?? respaldo));
+    } catch (_e) {
+        return respaldo;
+    }
+}
+
+function _Limpiar_Claves_Atributos(obj) {
+    if (typeof Limpiar_Claves_Raiz_En_Datos === 'function') {
+        return Limpiar_Claves_Raiz_En_Datos(obj);
+    }
+    if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return {};
+    const {
+        ID, id, id_borrador, token, paso_actual, estado,
+        fecha_creacion, fecha_actualizacion, datos,
+        ...limpio
+    } = obj;
+    return limpio;
+}
+
+function _Obtener_Datos_Borrador_Atributos(borrador = window.borradorProducto) {
+    const idBorrador = String(
+        borrador?.ID ??
+        borrador?.id_borrador ??
+        borrador?.producto_id ??
+        borrador?.id ??
+        window._idBorradorLocal ??
+        ''
+    ).trim() || null;
+
+    const tokenBorrador = borrador?.token ?? null;
+
+    const localJson = typeof Leer_Borrador_JSON_Local === 'function'
+        ? Leer_Borrador_JSON_Local(idBorrador, tokenBorrador)
+        : null;
+
+    const registroMemoria =
+        window.MemoriaLocal && typeof window.MemoriaLocal.ObtenerPorId === 'function'
+            ? (
+                window.MemoriaLocal.ObtenerPorId('borrador_producto', idBorrador || 'borrador_actual') ||
+                window.MemoriaLocal.ObtenerPorId('borrador_producto', 'borrador_actual') ||
+                null
+            )
+            : null;
+
+    let datosSrv = borrador?.datos;
+    if (typeof datosSrv === 'string') {
+        try {
+            datosSrv = JSON.parse(datosSrv);
+        } catch (_e) {
+            datosSrv = {};
+        }
+    }
+
+    return {
+        ..._Limpiar_Claves_Atributos(typeof datosSrv === 'object' && datosSrv !== null ? datosSrv : {}),
+        ..._Limpiar_Claves_Atributos(typeof window.datos === 'object' && window.datos !== null ? window.datos : {}),
+        ..._Limpiar_Claves_Atributos(typeof window._estadoBorradorPayload === 'object' && window._estadoBorradorPayload !== null ? window._estadoBorradorPayload : {}),
+        ..._Limpiar_Claves_Atributos(typeof window._estadoBorradorJSON === 'object' && window._estadoBorradorJSON !== null ? window._estadoBorradorJSON : {}),
+        ..._Limpiar_Claves_Atributos(typeof registroMemoria?.datos === 'object' && registroMemoria?.datos !== null ? registroMemoria.datos : {}),
+        ..._Limpiar_Claves_Atributos(typeof localJson?.datos === 'object' && localJson?.datos !== null ? localJson.datos : {})
+    };
+}
+
+function _Extraer_Catalogo_Atributos() {
+    if (Array.isArray(window.atributos)) return window.atributos;
+    if (Array.isArray(window.atributos?.atributos)) return window.atributos.atributos;
+    if (Array.isArray(window.catalogoAtributos)) return window.catalogoAtributos;
+    return [];
+}
+
 function Extraer_Id_Categoria_Seleccionada() {
     const normalizarValor = (val) => {
         if (val === null || val === undefined || val === '') return '';
@@ -40,6 +115,7 @@ function Extraer_Id_Categoria_Seleccionada() {
     const $selectCategoria = $('#select-categoria');
     if ($selectCategoria.length) {
         const idSelect = normalizarValor(
+            $selectCategoria.attr('data-value') ??
             $selectCategoria.val() ??
             $selectCategoria.attr('data-id') ??
             $selectCategoria.data('id')
@@ -47,25 +123,13 @@ function Extraer_Id_Categoria_Seleccionada() {
         if (idSelect !== '') return idSelect;
     }
 
-    // 3. Respaldo desde MemoriaLocal / estado de borrador
-    const idBorrador = String(
-        window.borradorProducto?.ID ??
-        window.borradorProducto?.producto_id ??
-        window.borradorProducto?.id ??
-        window._idBorradorLocal ??
-        'borrador_actual'
-    );
-
-    const registroLocal =
-        window.MemoriaLocal && typeof window.MemoriaLocal.ObtenerPorId === 'function'
-            ? window.MemoriaLocal.ObtenerPorId('borrador_producto', idBorrador)
-            : null;
-
+    // 3. Respaldo desde estado combinado del borrador / localStorage
+    const combinados = _Obtener_Datos_Borrador_Atributos();
     const candidatosBorrador = [
-        registroLocal?.datos?.basicos?.categoria_id,
-        window._estadoBorradorPayload?.basicos?.categoria_id,
-        window.borradorProducto?.datos?.basicos?.categoria_id,
-        window.datos?.basicos?.categoria_id
+        combinados?.basicos?.categoria_id,
+        combinados?.basicos?.id_categoria,
+        combinados?.identificacion?.categoria_id,
+        combinados?.atributos?.categoria_id
     ];
 
     for (const candidato of candidatosBorrador) {
@@ -77,13 +141,9 @@ function Extraer_Id_Categoria_Seleccionada() {
 }
 
 function Eventos_Pagina_Atributos() {
-    console.log(window.atributos);
-    console.log('window.categoria:', window.categoria);
-
+    const $ = window.jQuery || jQuery;
     const categoriaSeleccionada = Extraer_Id_Categoria_Seleccionada();
-    const fuenteRaw = Array.isArray(window.atributos)
-        ? window.atributos
-        : (Array.isArray(window.atributos?.atributos) ? window.atributos.atributos : []);
+    const fuenteRaw = _Extraer_Catalogo_Atributos();
 
     const filtrados = categoriaSeleccionada !== ''
         ? fuenteRaw.filter((attr) => {
@@ -104,7 +164,8 @@ function Eventos_Pagina_Atributos() {
         .map((attr) => ({
             id: attr.ID ?? attr.id ?? attr.id_atributo,
             etiqueta: String(attr.Nombre_Atributo ?? attr.nombre_atributo ?? attr.nombre ?? attr.etiqueta ?? '').trim(),
-            tipo: String(attr.Tipo_Dato ?? attr.tipo_dato ?? attr.tipo ?? 'texto').trim()
+            tipo: String(attr.Tipo_Dato ?? attr.tipo_dato ?? attr.tipo ?? 'texto').trim(),
+            maxlength: attr.maxlength ?? attr.longitud_maxima ?? attr.limite_caracteres
         }));
 
     if (window.AtributoManager && typeof window.AtributoManager.init === 'function') {
@@ -115,28 +176,29 @@ function Eventos_Pagina_Atributos() {
     } else {
         console.warn('Eventos_Pagina_Atributos: window.AtributoManager.init no está disponible.');
     }
+
+    $(document)
+        .off('change.atributosCategoria')
+        .on('change.atributosCategoria', '#select-categoria', function () {
+            Eventos_Pagina_Atributos();
+            Llenar_Atributos();
+        });
+
+    $(document)
+        .off('borradorRellenado.atributos')
+        .on('borradorRellenado.atributos', function (_e, borrador) {
+            Eventos_Pagina_Atributos();
+            Llenar_Atributos(borrador?.datos?.atributos ?? null);
+        });
 }
 
 function Llenar_Atributos(atributosFuente = null) {
-    const idBorrador = String(
-        window.borradorProducto?.ID ??
-        window.borradorProducto?.producto_id ??
-        window.borradorProducto?.id ??
-        window._idBorradorLocal ??
-        'borrador_actual'
-    );
-
-    const registroLocal =
-        window.MemoriaLocal && typeof window.MemoriaLocal.ObtenerPorId === 'function'
-            ? window.MemoriaLocal.ObtenerPorId('borrador_producto', idBorrador)
-            : null;
+    const $ = window.jQuery || jQuery;
+    const combinados = _Obtener_Datos_Borrador_Atributos();
 
     const rawAtributos =
         atributosFuente ??
-        registroLocal?.datos?.atributos ??
-        window._estadoBorradorPayload?.atributos ??
-        window.borradorProducto?.datos?.atributos ??
-        window.datos?.atributos ??
+        combinados?.atributos ??
         null;
 
     const listaGuardada = Array.isArray(rawAtributos)
@@ -152,17 +214,45 @@ function Llenar_Atributos(atributosFuente = null) {
         return false;
     }
 
+    const escaparTexto = (txt) => String(txt ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+
+    const estadoNormalizado = Array.isArray(rawAtributos)
+        ? _Clonar_Atributos_Seguro(listaGuardada, [])
+        : (
+            rawAtributos && typeof rawAtributos === 'object'
+                ? _Clonar_Atributos_Seguro({
+                    ...rawAtributos,
+                    categoria_id: String(rawAtributos.categoria_id ?? Extraer_Id_Categoria_Seleccionada() ?? '').trim(),
+                    items: listaGuardada
+                }, { items: listaGuardada })
+                : _Clonar_Atributos_Seguro(listaGuardada, [])
+        );
+
+    window._estadoBorradorPayload = window._estadoBorradorPayload || {};
+    window._estadoBorradorPayload.atributos = _Clonar_Atributos_Seguro(estadoNormalizado, estadoNormalizado);
+
+    if (window._estadoBorradorJSON && typeof window._estadoBorradorJSON === 'object') {
+        window._estadoBorradorJSON.atributos = _Clonar_Atributos_Seguro(estadoNormalizado, estadoNormalizado);
+    }
+
+    if (window.datos && typeof window.datos === 'object') {
+        window.datos.atributos = _Clonar_Atributos_Seguro(estadoNormalizado, estadoNormalizado);
+    }
+
     // Si aún no existen los items en el DOM, inicializa AtributoManager con la categoría o los items guardados
     if (!$contenedor.find('.atributo-item').length) {
         const categoriaId = String(
-            rawAtributos?.categoria_id ??
-            (typeof Extraer_Id_Categoria_Seleccionada === 'function' ? Extraer_Id_Categoria_Seleccionada() : '') ??
+            (!Array.isArray(rawAtributos) ? rawAtributos?.categoria_id : '') ??
+            Extraer_Id_Categoria_Seleccionada() ??
             ''
         ).trim();
 
-        const catalogoRaw = Array.isArray(window.atributos)
-            ? window.atributos
-            : (Array.isArray(window.atributos?.atributos) ? window.atributos.atributos : []);
+        const catalogoRaw = _Extraer_Catalogo_Atributos();
 
         const definicionesCategoria = categoriaId !== ''
             ? catalogoRaw.filter((attr) => {
@@ -208,10 +298,11 @@ function Llenar_Atributos(atributosFuente = null) {
         listaGuardada.forEach((itemGuardado) => {
             if (!itemGuardado || itemGuardado.id === undefined || itemGuardado.id === null) return;
 
-            const $item = $contenedor.find(`.atributo-item[data-atributo-id="${itemGuardado.id}"]`).first();
+            const idAttrEsc = String(itemGuardado.id).replace(/"/g, '\\"');
+            const $item = $contenedor.find(`.atributo-item[data-atributo-id="${idAttrEsc}"]`).first();
             if (!$item.length) return;
 
-            const tipo = String($item.data('tipo') || itemGuardado.tipo || '').trim().toLowerCase();
+            const tipo = String($item.data('tipo') || $item.attr('data-tipo') || itemGuardado.tipo || '').trim().toLowerCase();
             const valor = itemGuardado.valor;
 
             if (tipo === 'texto' || tipo === 'textarea' || tipo === 'numero') {
@@ -221,22 +312,29 @@ function Llenar_Atributos(atributosFuente = null) {
                 const $campo = $item.find('.atributo-valor').first();
                 $campo.val(valor ?? '').trigger('input').trigger('change');
 
-                if (itemGuardado.unidad) {
-                    const $unidadCont = $item.find(`#contenedor-unidad-${itemGuardado.id}`);
+                if (itemGuardado.unidad !== undefined && itemGuardado.unidad !== null && String(itemGuardado.unidad).trim() !== '') {
+                    const unidadStr = String(itemGuardado.unidad).trim();
+                    const $unidadCont = $item.find(`#contenedor-unidad-${idAttrEsc}`);
+                    const $customSelect = $unidadCont.find('.custom-select').first();
+
+                    if ($customSelect.length && $customSelect.attr('id') && window.CustomSelect && typeof window.CustomSelect.setValue === 'function') {
+                        window.CustomSelect.setValue(`#${$customSelect.attr('id')}`, unidadStr, true);
+                    }
+
                     const $select = $unidadCont.find('select').first();
                     const $hidden = $unidadCont.find('input[type="hidden"]').first();
-                    const $opcion = $unidadCont.find(`[data-value="${itemGuardado.unidad}"], [data-val="${itemGuardado.unidad}"]`).first();
+                    const $opcion = $unidadCont.find(`[data-value="${unidadStr.replace(/"/g, '\\"')}"]`).first();
 
                     if ($select.length) {
-                        $select.val(itemGuardado.unidad).trigger('change');
+                        $select.val(unidadStr).trigger('change');
                     }
                     if ($hidden.length) {
-                        $hidden.val(itemGuardado.unidad).trigger('change');
+                        $hidden.val(unidadStr).trigger('change');
                     }
                     if ($opcion.length) {
                         $opcion.trigger('click');
-                    } else {
-                        $unidadCont.find('.custom-select-text, .selected-text').text(String(itemGuardado.unidad));
+                    } else if (!$customSelect.length) {
+                        $unidadCont.find('.custom-select-text, .selected-text').text(unidadStr);
                     }
                 }
             } else if (tipo === 'booleano') {
@@ -247,40 +345,41 @@ function Llenar_Atributos(atributosFuente = null) {
                 $inpFecha.val(valor ?? '').trigger('change');
             } else if (tipo === 'seleccion' || tipo === 'seleccion_multiple') {
                 const $chipsCont = $item.find('.contenedor-opciones-dinamico').first();
-                $chipsCont.empty();
-
-                const opciones = Array.isArray(valor) ? valor : (valor ? [valor] : []);
-                opciones.forEach((op) => {
-                    const textoOp = String(op ?? '').trim();
-                    if (!textoOp) return;
-                    const $chip = $(`
-                        <span class="rounded-8 bg-brand-soft p-2 text-brand-blue fw-600 fs-3 inline-flex items-center gap-2 shadow-xs h-30" style="max-width: 100%; overflow-wrap: anywhere;" data-valor="${textoOp}">
-                            ${textoOp}
-                            <button type="button" class="btn btn-option rounded-3xl p-1 btn-remover-opcion-chip shrink-0"><i class="ph ph-x"></i></button>
-                        </span>
-                    `);
-                    $chipsCont.append($chip);
-                });
+                if ($chipsCont.length) {
+                    $chipsCont.empty();
+                    const opciones = Array.isArray(valor) ? valor : (valor ? [valor] : []);
+                    opciones.forEach((op) => {
+                        const textoOp = String(op ?? '').trim();
+                        if (!textoOp) return;
+                        const $chip = $(`
+                            <span class="rounded-8 bg-brand-soft p-2 text-brand-blue fw-600 fs-3 inline-flex items-center gap-2 shadow-xs h-30" style="max-width: 100%; overflow-wrap: anywhere;" data-valor="${escaparTexto(textoOp)}">
+                                ${escaparTexto(textoOp)}
+                                <button type="button" class="btn btn-option rounded-3xl p-1 btn-remover-opcion-chip shrink-0"><i class="ph ph-x"></i></button>
+                            </span>
+                        `);
+                        $chipsCont.append($chip);
+                    });
+                }
             } else if (tipo === 'color') {
-                const $coloresCont = $item.find(`#contenedor-colores-${itemGuardado.id}`).first();
-                $coloresCont.empty();
-
-                const colores = Array.isArray(valor) ? valor : (valor ? [valor] : []);
-                colores.forEach((hex) => {
-                    const colorHex = String(hex ?? '').trim();
-                    if (!colorHex) return;
-                    const $chipColor = $(`
-                        <div class="rounded-xl shadow-md cursor-pointer transition-transform hover:scale-105 chip-color-agregado" style="
-                            background-color: ${colorHex}; width: 30px; height: 30px; display: inline-block; border: 1px solid rgba(0,0,0,0.1);
-                        " title="${colorHex}"></div>
-                    `);
-                    $coloresCont.append($chipColor);
-                });
+                const $coloresCont = $item.find(`#contenedor-colores-${idAttrEsc}`).first();
+                if ($coloresCont.length) {
+                    $coloresCont.empty();
+                    const colores = Array.isArray(valor) ? valor : (valor ? [valor] : []);
+                    colores.forEach((hex) => {
+                        const colorHex = String(hex ?? '').trim();
+                        if (!colorHex) return;
+                        const $chipColor = $(`
+                            <div class="rounded-xl shadow-md cursor-pointer transition-transform hover:scale-105 chip-color-agregado" style="
+                                background-color: ${escaparTexto(colorHex)}; width: 30px; height: 30px; display: inline-block; border: 1px solid rgba(0,0,0,0.1);
+                            " title="${escaparTexto(colorHex)}"></div>
+                        `);
+                        $coloresCont.append($chipColor);
+                    });
+                }
             }
         });
     };
 
-    // Espera un breve tick si AtributoManager acaba de renderizar los campos
     setTimeout(aplicarValoresAlDOM, 80);
 
     return true;

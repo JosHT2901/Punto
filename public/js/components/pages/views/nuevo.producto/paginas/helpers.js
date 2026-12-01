@@ -16,4 +16,3 @@ function ActualizarEstadoSku($inputSku, $btnBlock, $icono, bloqueado) {
         estaBloqueado ? 'Desbloquear SKU para editar' : 'Bloquear SKU automático'
     );
 }
-

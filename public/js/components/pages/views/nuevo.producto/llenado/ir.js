@@ -1,24 +1,3 @@
-function Iniciar_llenado()
-{
-    window.datos=window.borradorProducto.datos
-    Llenar_Datos_Identificacion()
-    Llenar_Datos_Informacion_Basica()
-    Llenar_Imagenes_Desde_Borrador()
-    Cargar_Empaque_Desde_Borrador()
-    Llenar_Datos_Informacion_Fiscal()
-    Llenar_Datos_Costos()
-    Llenar_Atributos()
-    Llenar_Ubicacion_Sucursales()
-}
-/**
- * Navega al paso indicado del wizard usando `listaDePasosWizard`,
- * agrega `d-none` a las demás tarjetas, quita `d-none` de la del paso actual
- * y recorre el scroll hasta ella.
- *
- * @param {number|string} pasoActual - Número de paso (1..10).
- * @param {Object} [opciones]
- * @returns {boolean}
- */
 function Ir_A_Paso_Borrador(pasoActual = 1, opciones = {}) {
     const pasos = Array.isArray(window.listaDePasosWizard)
         ? window.listaDePasosWizard

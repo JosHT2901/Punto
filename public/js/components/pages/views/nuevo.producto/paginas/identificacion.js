@@ -102,9 +102,3 @@ function Eventos_Pagina_Identificacion() {
             Validar_Codigo_Duplicado(true);
         });
 }
-
-function Llenar_Datos_Identificacion() {
-    const identificacion=window.datos.identificacion
-    $("#input-codigo").val(identificacion.codigo)
-    $("#input-sku").val(identificacion.sku)
-}

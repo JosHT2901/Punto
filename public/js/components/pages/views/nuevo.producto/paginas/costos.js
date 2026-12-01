@@ -1,32 +1,65 @@
+function Obtener_Datos_Borrador_Combinados_Costos(borrador = window.borradorProducto) {
+    const local = typeof Leer_Borrador_JSON_Local === 'function'
+        ? Leer_Borrador_JSON_Local(
+            borrador?.ID ?? borrador?.id_borrador ?? null,
+            borrador?.token ?? null
+        )
+        : null;
+
+    let datosBorrador = borrador?.datos;
+    if (typeof datosBorrador === 'string') {
+        try {
+            datosBorrador = JSON.parse(datosBorrador);
+        } catch (_e) {
+            datosBorrador = {};
+        }
+    }
+
+    const clonar = (val, respaldo) =>
+        typeof Clonar_JSON_Seguro === 'function'
+            ? Clonar_JSON_Seguro(val, respaldo)
+            : JSON.parse(JSON.stringify(val ?? respaldo));
+
+    const limpiar = (obj) =>
+        typeof Limpiar_Claves_Raiz_En_Datos === 'function'
+            ? Limpiar_Claves_Raiz_En_Datos(obj)
+            : clonar(obj, {});
+
+    return {
+        ...limpiar(typeof datosBorrador === 'object' && datosBorrador !== null ? datosBorrador : {}),
+        ...limpiar(typeof window.datos === 'object' && window.datos !== null ? window.datos : {}),
+        ...limpiar(typeof window._estadoBorradorPayload === 'object' && window._estadoBorradorPayload !== null ? window._estadoBorradorPayload : {}),
+        ...limpiar(typeof window._estadoBorradorJSON === 'object' && window._estadoBorradorJSON !== null ? window._estadoBorradorJSON : {}),
+        ...limpiar(typeof local?.datos === 'object' && local?.datos !== null ? local.datos : {})
+    };
+}
+
 /**
  * Obtiene los datos de empaque desde la variable global window.empaqueGlobal
  * con respaldo al estado del borrador o datos previos.
  */
 function Obtener_Empaque_Local_Para_Costos(empaqueData = null) {
-    if (empaqueData && typeof empaqueData === 'object') {
+    if (empaqueData && typeof empaqueData === 'object' && Array.isArray(empaqueData.niveles)) {
         return empaqueData;
     }
 
     if (window.empaqueGlobal && typeof window.empaqueGlobal === 'object' && Array.isArray(window.empaqueGlobal.niveles)) {
+        const unidadBase = String(window.empaqueGlobal.unidad_base || 'PIEZA').trim().toUpperCase() || 'PIEZA';
         return {
-            unidad_base: window.empaqueGlobal.unidad_base || 'PIEZA',
+            unidad_base: unidadBase,
             niveles: window.empaqueGlobal.niveles.map((n, idx) => ({
-                nivel: idx + 1,
+                nivel: Number(n?.nivel) > 0 ? Number(n.nivel) : idx + 1,
                 nombre: String(n?.nombre || '').trim().toUpperCase(),
                 cantidad: Number(n?.cantidad) || 0,
-                unidad_siguiente: String(n?.unidad_siguiente || window.empaqueGlobal.unidad_base || 'PIEZA').trim().toUpperCase(),
+                unidad_siguiente: String(n?.unidad_siguiente || unidadBase).trim().toUpperCase(),
                 piezas_total: Number(n?.piezas_total) || 0
             })),
-            total_piezas_nivel_1: window.empaqueGlobal.total_piezas_nivel_1 ?? (window.empaqueGlobal.niveles[0]?.piezas_total ?? 0)
+            total_piezas_nivel_1: Number(window.empaqueGlobal.total_piezas_nivel_1 ?? window.empaqueGlobal.niveles[0]?.piezas_total ?? 0) || 0
         };
     }
 
-    return (
-        window._estadoBorradorPayload?.empaque ??
-        window.datos?.empaque ??
-        window.borradorProducto?.datos?.empaque ??
-        null
-    );
+    const combinados = Obtener_Datos_Borrador_Combinados_Costos();
+    return combinados.empaque ?? null;
 }
 
 /**
@@ -91,12 +124,17 @@ function Pintar_Select_Presentacion_Compra(presentaciones = [], valorDeseado = n
 
     const firmaOpciones = lista.map((p) => `${p.clave}:${p.etiqueta}`).join('|');
     const firmaAnterior = String($contenedor.attr('data-opciones-firma') || '');
+    const $selectActual = $('#select-presentacion-compra');
     const tieneCustomSelectMontado =
-        $('#select-presentacion-compra').length > 0 &&
-        ($contenedor.find('.custom-select, .custom-select-wrapper, [class*="custom-select"]').length > 0);
+        $selectActual.length > 0 &&
+        ($contenedor.find('.custom-select-trigger').length > 0);
 
     if (typeof InsertarCustomSelect === 'function') {
         if (forzarReinicio || firmaAnterior !== firmaOpciones || !tieneCustomSelectMontado) {
+            if (window.CustomSelect && typeof window.CustomSelect.closeAll === 'function') {
+                window.CustomSelect.closeAll();
+            }
+            $selectActual.remove();
             $contenedor.empty();
             $contenedor.attr('data-opciones-firma', firmaOpciones);
 
@@ -140,11 +178,8 @@ function Pintar_Select_Presentacion_Compra(presentaciones = [], valorDeseado = n
  * a partir del perfil seleccionado o del estado del borrador.
  */
 function Obtener_Config_Impuestos_Costos() {
-    let idPerfil =
-        window._estadoBorradorPayload?.fiscal?.perfil_impuesto ??
-        window.datos?.fiscal?.perfil_impuesto ??
-        window.borradorProducto?.datos?.fiscal?.perfil_impuesto ??
-        '';
+    const combinados = Obtener_Datos_Borrador_Combinados_Costos();
+    let idPerfil = combinados.fiscal?.perfil_impuesto ?? '';
 
     if (window.CustomSelect && typeof window.CustomSelect.getValue === 'function') {
         const valCustom = window.CustomSelect.getValue('#select-perfil-impuesto');
@@ -157,7 +192,7 @@ function Obtener_Config_Impuestos_Costos() {
     }
 
     const catalogo = Array.isArray(window.impuestos) ? window.impuestos : [];
-    const perfil = catalogo.find((item) => String(item?.id ?? '') === String(idPerfil ?? '').trim()) || null;
+    const perfil = catalogo.find((item) => String(item?.id ?? item?.ID ?? '') === String(idPerfil ?? '').trim()) || null;
 
     const toNum = (v) => {
         const n = parseFloat(v);
@@ -189,7 +224,7 @@ function Obtener_Config_Impuestos_Costos() {
     }
 
     return {
-        perfilId: perfil ? perfil.id : (idPerfil || null),
+        perfilId: perfil ? (perfil.id ?? perfil.ID) : (idPerfil || null),
         nombrePerfil: etiqueta,
         tasaIva,
         tasaIeps,
@@ -292,6 +327,11 @@ function Calcular_Y_Pintar_Costos(empaqueData = null, opciones = {}) {
 
     const empaqueEfectivo = Obtener_Empaque_Local_Para_Costos(empaqueData);
 
+    const clonar = (val, respaldo) =>
+        typeof Clonar_JSON_Seguro === 'function'
+            ? Clonar_JSON_Seguro(val, respaldo)
+            : JSON.parse(JSON.stringify(val ?? respaldo));
+
     const escapar = (txt) =>
         typeof Escapar_HTML_Fiscal === 'function'
             ? Escapar_HTML_Fiscal(txt)
@@ -330,7 +370,7 @@ function Calcular_Y_Pintar_Costos(empaqueData = null, opciones = {}) {
 
     const presSel = presentaciones.find((p) => String(p.clave) === String(claveSeleccionada)) || presentaciones[0];
 
-    const montoRaw = parseFloat($('#input-costo-compra').val());
+    const montoRaw = parseFloat(String($('#input-costo-compra').val() || '').replace(/,/g, ''));
     const montoIngresado = Number.isFinite(montoRaw) && montoRaw >= 0 ? montoRaw : 0;
 
     const tipoMonto = String(
@@ -497,10 +537,14 @@ function Calcular_Y_Pintar_Costos(empaqueData = null, opciones = {}) {
     };
 
     window._estadoBorradorPayload = window._estadoBorradorPayload || {};
-    window._estadoBorradorPayload.costos = estadoCostos;
+    window._estadoBorradorPayload.costos = clonar(estadoCostos, estadoCostos);
+
+    if (window._estadoBorradorJSON && typeof window._estadoBorradorJSON === 'object') {
+        window._estadoBorradorJSON.costos = clonar(estadoCostos, estadoCostos);
+    }
 
     if (window.datos && typeof window.datos === 'object') {
-        window.datos.costos = estadoCostos;
+        window.datos.costos = clonar(estadoCostos, estadoCostos);
     }
 
     if (notificarCascada) {
@@ -539,10 +583,10 @@ function Eventos_Pagina_Costos() {
     $(document)
         .off('borradorRellenado.costos')
         .on('borradorRellenado.costos', function (_e, borrador) {
-            const datos = borrador?.datos || {};
-            const empaqueLocal = Obtener_Empaque_Local_Para_Costos(datos.empaque || null);
-            if (datos.costos) {
-                Rellenar_Datos_Costos_Borrador(datos.costos, empaqueLocal);
+            const combinados = Obtener_Datos_Borrador_Combinados_Costos(borrador);
+            const empaqueLocal = Obtener_Empaque_Local_Para_Costos(combinados.empaque || null);
+            if (combinados.costos) {
+                Rellenar_Datos_Costos_Borrador(combinados.costos, empaqueLocal);
             } else {
                 Calcular_Y_Pintar_Costos(empaqueLocal, {
                     omitirSelect: false,
@@ -552,7 +596,6 @@ function Eventos_Pagina_Costos() {
             }
         });
 
-    // Sincroniza el CustomSelect al navegar o abrir el acordeón/sección de costos
     $(document)
         .off('click.costosSeccion', '[data-seccion="form-producto-costos"], [data-target="#form-producto-costos"], [href="#form-producto-costos"]')
         .on('click.costosSeccion', '[data-seccion="form-producto-costos"], [data-target="#form-producto-costos"], [href="#form-producto-costos"]', function () {
@@ -563,88 +606,4 @@ function Eventos_Pagina_Costos() {
                 });
             }, 0);
         });
-}
-
-/**
- * Hidrata los campos del Paso 6 desde `datos.costos` y recalcula el desglose.
- */
-function Rellenar_Datos_Costos_Borrador(costosData = {}, empaqueData = null) {
-    if (!costosData || typeof costosData !== 'object') return false;
-
-    const empaqueEfectivo = Obtener_Empaque_Local_Para_Costos(empaqueData);
-    const presentaciones = Obtener_Presentaciones_Costos(empaqueEfectivo);
-    Pintar_Select_Presentacion_Compra(presentaciones, costosData.presentacion_compra || null, true);
-
-    if (costosData.costo_compra !== undefined && costosData.costo_compra !== null && costosData.costo_compra !== '') {
-        $('#input-costo-compra').val(costosData.costo_compra);
-    }
-
-    if (costosData.tipo_monto_impuestos === 'antes' || costosData.tipo_monto_impuestos === 'incluye') {
-        $(`input[name="tipo_monto_impuestos"][value="${costosData.tipo_monto_impuestos}"]`).prop('checked', true);
-    }
-
-    Calcular_Y_Pintar_Costos(empaqueEfectivo, {
-        omitirSelect: true,
-        valorPresentacion: costosData.presentacion_compra || null,
-        notificarCascada: true
-    });
-    return true;
-}
-
-function Llenar_Datos_Costos() {
-    const $seccion = $('#form-producto-costos');
-    const costos = window.datos?.costos ?? null;
-    const empaque = Obtener_Empaque_Local_Para_Costos(window.datos?.empaque ?? null);
-
-    if (!costos || typeof costos !== 'object') {
-        return false;
-    }
-
-    window._estadoBorradorPayload = window._estadoBorradorPayload || {};
-    if (empaque && typeof empaque === 'object') {
-        window._estadoBorradorPayload.empaque = empaque;
-    }
-    window._estadoBorradorPayload.costos = costos;
-
-    const presentaciones = typeof Obtener_Presentaciones_Costos === 'function'
-        ? Obtener_Presentaciones_Costos(empaque)
-        : [];
-
-    const presDeseada = String(costos.presentacion_compra || '').trim() || null;
-
-    if (typeof Pintar_Select_Presentacion_Compra === 'function' && presentaciones.length) {
-        Pintar_Select_Presentacion_Compra(presentaciones, presDeseada, true);
-    }
-
-    if (presDeseada && typeof Establecer_Valor_Presentacion_Compra === 'function') {
-        Establecer_Valor_Presentacion_Compra(presDeseada, false);
-    }
-
-    if (costos.costo_compra !== undefined && costos.costo_compra !== null && costos.costo_compra !== '') {
-        $('#input-costo-compra').val(costos.costo_compra).trigger('input').trigger('change');
-    } else if (costos.total !== undefined && costos.total !== null && costos.total !== '') {
-        $('#input-costo-compra').val(costos.total).trigger('input').trigger('change');
-    }
-
-    if (costos.tipo_monto_impuestos === 'antes' || costos.tipo_monto_impuestos === 'incluye') {
-        $(`input[name="tipo_monto_impuestos"][value="${costos.tipo_monto_impuestos}"]`)
-            .prop('checked', true)
-            .trigger('change');
-    }
-
-    if ($seccion.length) {
-        $seccion.find('.is-invalid, .input-error').removeClass('is-invalid input-error');
-        $seccion.find('.error-produ-msg').hide().text('');
-    }
-
-    if (typeof Calcular_Y_Pintar_Costos === 'function') {
-        Calcular_Y_Pintar_Costos(empaque, {
-            omitirSelect: false,
-            forzarReinicioSelect: true,
-            valorPresentacion: presDeseada,
-            notificarCascada: true
-        });
-    }
-
-    return true;
 }

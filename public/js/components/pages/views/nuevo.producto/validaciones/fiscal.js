@@ -1,146 +1,132 @@
 function Validacion_Fiscal(opciones = {}) {
+    const $ = window.jQuery || jQuery;
     const {
-        pasoDestino = 6,
-        siguienteSeccionTimeline = 'form-producto-resumen'
+        pasoActual = 5,
+        siguienteSeccionTimeline = 'form-producto-costos'
     } = opciones;
 
-    const $claveSat = $('#input-clave-sat');
-    const $filasUnidades = $('#contenedor-unidades-sat .js-unidad-sat-row');
+    const $seccion = $('#form-producto-fiscal');
+    const $inputSat = $('#input-clave-sat');
 
-    $('.js-unidad-sat-input, #input-clave-sat').removeClass('is-invalid input-error');
-
-    const textoClaveSat = String($claveSat.val() || '').trim();
-    const dataIdClaveSat = String($claveSat.attr('data-id') ?? $claveSat.data('id') ?? '').trim();
-
-    if (!dataIdClaveSat) {
-        const mensajeSat = textoClaveSat
-            ? 'Selecciona una clave SAT válida de la lista o usa la clave genérica'
-            : 'Ingresa o selecciona la clave de producto SAT';
+    const notificarError = (mensaje, $campo = null) => {
+        if ($campo && $campo.length) {
+            $campo.addClass('is-invalid input-error');
+            const el = $campo.get(0);
+            if (el && typeof el.scrollIntoView === 'function') {
+                el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            }
+            $campo.trigger('focus');
+        }
 
         if (typeof MostrarAlerta === 'function') {
-            MostrarAlerta(mensajeSat, 250, false);
+            MostrarAlerta(mensaje, 250, false);
+        } else {
+            console.warn(mensaje);
         }
-        $claveSat.addClass('is-invalid input-error').focus();
-        return false; // Detiene el avance del acordeón
+    };
+
+    if ($seccion.length) {
+        $seccion.find('.is-invalid, .input-error').removeClass('is-invalid input-error');
     }
 
     const estadoFiscal = typeof Sincronizar_Estado_Fiscal === 'function'
         ? Sincronizar_Estado_Fiscal()
         : null;
 
-    const claveSat = String(estadoFiscal?.clave_sat || dataIdClaveSat).trim();
+    const claveSat = String(estadoFiscal?.clave_sat ?? '').trim();
+    const textoSat = String(estadoFiscal?.clave_sat_texto ?? $inputSat.val() ?? '').trim();
     const perfilImpuesto = String(estadoFiscal?.perfil_impuesto ?? '').trim();
     const objetoImpuesto = String(estadoFiscal?.objeto_impuesto ?? '').trim();
+    const unidadesSat = (estadoFiscal?.unidades_sat && typeof estadoFiscal.unidades_sat === 'object')
+        ? estadoFiscal.unidades_sat
+        : {};
 
-    if (!claveSat) {
-        if (typeof MostrarAlerta === 'function') {
-            MostrarAlerta('Selecciona una clave SAT válida de la lista o usa la clave genérica', 250, false);
-        }
-        $claveSat.addClass('is-invalid input-error').focus();
-        return false; // Detiene el avance del acordeón
+    if (!claveSat && !textoSat) {
+        notificarError('Ingresa o selecciona la clave SAT del producto.', $inputSat);
+        return false;
     }
 
     if (!perfilImpuesto) {
-        if (typeof MostrarAlerta === 'function') {
-            MostrarAlerta('Selecciona un perfil de impuesto', 250, false);
-        }
-        return false; // Detiene el avance del acordeón
+        notificarError('Selecciona un perfil de impuesto.', $('#select-perfil-impuesto .custom-select-trigger').first());
+        return false;
     }
 
     if (!objetoImpuesto) {
-        if (typeof MostrarAlerta === 'function') {
-            MostrarAlerta('Selecciona un objeto de impuesto', 250, false);
-        }
-        return false; // Detiene el avance del acordeón
+        notificarError('Selecciona un objeto de impuesto.', $('#select-objeto-impuesto .custom-select-trigger').first());
+        return false;
     }
 
-    let unidadInvalida = null;
-    $filasUnidades.each(function () {
+    let faltaUnidad = false;
+    $('#contenedor-unidades-sat .js-unidad-sat-row').each(function () {
+        if (faltaUnidad) return;
         const $fila = $(this);
         const $inputUnidad = $fila.find('.js-unidad-sat-input');
-        const nombrePresentacion = String($fila.find('.js-unidad-sat-nombre').text() || 'unidad').trim();
-        const valorUnidad = String($inputUnidad.attr('data-unidad-sat-id') ?? $inputUnidad.attr('data-id') ?? $inputUnidad.data('id') ?? '').trim();
+        const presentacion = String($fila.attr('data-presentacion') || '').trim();
+        const nombrePresentacion = String($fila.find('.js-unidad-sat-nombre').text() || presentacion || 'presentación').trim();
+        const valorUnidad = String($inputUnidad.val() || '').trim();
+        const unidadInfo = presentacion ? unidadesSat[presentacion] : null;
+        const claveUnidad = String(unidadInfo?.clave_sat || valorUnidad || '').trim();
 
-        if (!valorUnidad) {
-            unidadInvalida = { $inputUnidad, nombrePresentacion };
-            return false;
+        if (!claveUnidad) {
+            notificarError(`Ingresa la clave SAT para ${nombrePresentacion}.`, $inputUnidad);
+            faltaUnidad = true;
         }
     });
 
-    if (unidadInvalida) {
-        if (typeof MostrarAlerta === 'function') {
-            MostrarAlerta(`Selecciona la clave SAT para ${unidadInvalida.nombrePresentacion}`, 250, false);
-        }
-        unidadInvalida.$inputUnidad.addClass('is-invalid input-error').focus();
-        return false; // Detiene el avance del acordeón
+    if (faltaUnidad) {
+        return false;
     }
 
-    const unidadesSatLimpias = estadoFiscal?.unidades_sat && typeof estadoFiscal.unidades_sat === 'object'
-        ? { ...estadoFiscal.unidades_sat }
-        : {};
-
-    const payloadFiscal = {
-        clave_sat: claveSat,
-        clave_sat_texto: textoClaveSat,
+    const fiscalData = {
+        clave_sat: claveSat || textoSat,
+        clave_sat_texto: textoSat || claveSat,
         perfil_impuesto: perfilImpuesto,
         objeto_impuesto: objetoImpuesto,
-        unidades_sat: unidadesSatLimpias
+        unidades_sat: unidadesSat
     };
+
+    const clonar = (val, respaldo) =>
+        typeof Clonar_JSON_Seguro === 'function'
+            ? Clonar_JSON_Seguro(val, respaldo)
+            : JSON.parse(JSON.stringify(val ?? respaldo));
 
     window._estadoBorradorPayload = window._estadoBorradorPayload || {};
-    window._estadoBorradorPayload.fiscal = {
-        ...payloadFiscal,
-        unidades_sat: { ...unidadesSatLimpias }
-    };
+    window._estadoBorradorPayload.fiscal = clonar(fiscalData, fiscalData);
 
-    if (window.empaqueGlobal && typeof window.empaqueGlobal === 'object') {
-        window._estadoBorradorPayload.empaque = {
-            unidad_base: window.empaqueGlobal.unidad_base || 'PIEZA',
-            niveles: Array.isArray(window.empaqueGlobal.niveles)
-                ? window.empaqueGlobal.niveles.map((n, idx) => ({ ...n, nivel: idx + 1 }))
-                : [],
-            total_piezas_nivel_1: window.empaqueGlobal.total_piezas_nivel_1 ?? 0
-        };
+    if (window._estadoBorradorJSON && typeof window._estadoBorradorJSON === 'object') {
+        window._estadoBorradorJSON.fiscal = clonar(fiscalData, fiscalData);
     }
 
     if (window.datos && typeof window.datos === 'object') {
-        window.datos.fiscal = {
-            ...payloadFiscal,
-            unidades_sat: { ...unidadesSatLimpias }
-        };
+        window.datos.fiscal = clonar(fiscalData, fiscalData);
     }
 
-    if (typeof Guardar_Seccion_Borrador === 'function') {
-        const datosAEnviar = {
-            fiscal: {
-                ...payloadFiscal,
-                unidades_sat: { ...unidadesSatLimpias }
-            }
-        };
+    const pasoFinal = Math.max(1, Math.min(10, Number(pasoActual) || 5));
 
-        if (window.empaqueGlobal && Array.isArray(window.empaqueGlobal.niveles)) {
-            datosAEnviar.empaque = {
-                unidad_base: window.empaqueGlobal.unidad_base || 'PIEZA',
-                niveles: window.empaqueGlobal.niveles.map((n, idx) => ({ ...n, nivel: idx + 1 })),
-                total_piezas_nivel_1: window.empaqueGlobal.total_piezas_nivel_1 ?? 0
-            };
-        }
-
-        Guardar_Seccion_Borrador(
-            jQuery,
-            datosAEnviar,
-            {
-                pasoActual: pasoDestino,
-                reemplazarEmpaque: true,
-                reemplazarNiveles: true
-            }
-        ).then((resp) => {
+    if (typeof Guardar_Borrador_JSON === 'function') {
+        Guardar_Borrador_JSON({
+            seccion: 'fiscal',
+            valorSeccion: fiscalData,
+            pasoActual: pasoFinal
+        }).then((resp) => {
             if (!resp) {
-                console.warn('No se pudo guardar el borrador de información fiscal.');
+                console.warn('No se pudo sincronizar el borrador fiscal con el servidor; quedó en JSON local.');
             }
         }).catch((err) => {
-            console.error('Error al guardar borrador de información fiscal:', err);
+            console.error('Error al guardar borrador fiscal:', err);
         });
+    } else if (typeof Guardar_Borrador_JSON_Local === 'function') {
+        const baseActual = typeof Limpiar_Claves_Raiz_En_Datos === 'function'
+            ? Limpiar_Claves_Raiz_En_Datos(window._estadoBorradorJSON || {})
+            : { ...(window._estadoBorradorJSON || {}) };
+
+        Guardar_Borrador_JSON_Local(
+            { ...baseActual, fiscal: fiscalData },
+            {
+                paso_actual: pasoFinal,
+                estado: window.borradorProducto?.estado || 'activo'
+            }
+        );
     }
 
     if (typeof ActualizarTimelineActivo === 'function' && siguienteSeccionTimeline) {
@@ -148,4 +134,8 @@ function Validacion_Fiscal(opciones = {}) {
     }
 
     return true;
+}
+
+function Validacion_Informacion_Fiscal(opciones = {}) {
+    return Validacion_Fiscal(opciones);
 }

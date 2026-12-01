@@ -48,7 +48,7 @@ function InicializarNuevoProducto() {
 
         if(btnId==='atributos-boton-siguiente')
         {
-            return Validar_Y_Guardar_Atributos()
+            return Validacion_Atributos()
         }
 
         if(btnId==='relacionados-boton-siguiente')
@@ -59,6 +59,11 @@ function InicializarNuevoProducto() {
         if(btnId==='ubicacion-boton-siguiente')
         {
             return Validacion_Ubicacion_Sucursales();
+        }
+
+        if(btnId==='existencias-boton-siguiente')
+        {
+            return Validacion_Existencias_Sucursales()
         }
 
         return true; // ✅ Todo correcto, permite que el acordeón avance al siguiente paso

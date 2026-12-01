@@ -1,4 +1,5 @@
-const listaDePasosWizard = [{
+window.listaDePasosWizard = [
+  {
     paso: 1,
     id: 'form-producto-identificacion',
     label: 'Identificación'
@@ -54,6 +55,7 @@ const listaDePasosWizard = [{
     label: 'Existencias'
   }
 ];
+
 
 const unidades_base = [{
   "version": 1,
