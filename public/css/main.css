@@ -28,5 +28,9 @@
 @import url("./components/tooltip.css");
 @import url("./fonts/montserrat.css");
 @import url("./components/visor.css");
-
+@import url("./components/correo/chips.css");
+@import url("./components/correo/imagenes.css");
+@import url("./components/correo/paneles.css");
+@import url("./components/sugerencias.css");
 @import url("./api/intlTelInput.css");
+@import url("./components/ProductosTablaServices.css");

@@ -21,6 +21,16 @@ const opcionesPaginacion = [
     { value: '100', text: '100 registros' }
 ];
 
+const vistasProductos = [
+    { value: 'precios',     text: 'Precios' },
+    { value: 'empaque',     text: 'Empaque' },
+    { value: 'existencias', text: 'Existencias' },
+    { value: 'detalle',     text: 'Detalle' },
+    { value: 'fiscal',     text: 'Fiscal' },
+    { value: 'relacionados',     text: 'Relacionados' },
+    { value: 'ubicacion',   text: 'Ubicación' }
+];
+
 const INACTIVIDAD_DEFECTO = 5;
 const INACTIVIDAD_MIN = 5;
 const INACTIVIDAD_MAX = 240;
@@ -67,6 +77,11 @@ $(document).off('datosListos.preferencias').on('datosListos.preferencias', () =>
         const formatoHoraGuardado   = preferencias.reloj_formato || 'g:i a';
         const paginacionGuardada    = String(preferencias.paginacion_tabla || '25');
 
+        const vistaRaw              = String(
+            preferencias.vista_preferida_productos ?? preferencias.vista_productos ?? 'precios'
+        ).trim().toLowerCase();
+        const vistaPreferidaGuardada = esValorValido(vistasProductos, vistaRaw) ? vistaRaw : 'precios';
+
         // 1. Sucursal
         renderSelectPreferencia({
             contenedor: '#contenedor-select-sucursal',
@@ -106,14 +121,23 @@ $(document).off('datosListos.preferencias').on('datosListos.preferencias', () =>
             valor: paginacionGuardada
         });
 
-        // 5. Seguridad e inactividad
+        // 5. Vista preferida en productos
+        renderSelectPreferencia({
+            contenedor: '#contenedor-select-vista-productos',
+            id: 'select-vista-productos',
+            placeholder: 'Selecciona la vista preferida',
+            opciones: vistasProductos,
+            valor: vistaPreferidaGuardada
+        });
+
+        // 6. Seguridad e inactividad
         $('#input-tiempo-inactividad').val(inactividadMin);
         $('#check-verificacion-dos-pasos').prop('checked', dosPasosActivo);
 
         InputService.soloNumeros('#input-tiempo-inactividad');
         InputService.maxLength('#input-tiempo-inactividad', 3);
 
-        // 6. Comportamiento al cambiar de sucursal
+        // 7. Comportamiento al cambiar de sucursal
         $(`input[name="sucursal_comportamiento"][value="${sucursalComportamiento}"]`)
             .prop('checked', true);
 
@@ -147,6 +171,12 @@ $(document).off('click', '#preferencias-boton-guardar')
         const formatoFecha            = CustomSelect.getValue('#select-formato-fecha');
         const formatoHora             = CustomSelect.getValue('#select-formato-hora');
         const paginacionTabla         = CustomSelect.getValue('#select-paginacion-tabla') || '25';
+        const vistaPreferidaRaw       = String(CustomSelect.getValue('#select-vista-productos') || 'precios')
+            .trim()
+            .toLowerCase();
+        const vistaPreferidaProductos = esValorValido(vistasProductos, vistaPreferidaRaw)
+            ? vistaPreferidaRaw
+            : 'precios';
 
         const $inputInactividad = $('#input-tiempo-inactividad');
         const valorInactividad  = $inputInactividad.val().trim();
@@ -167,6 +197,10 @@ $(document).off('click', '#preferencias-boton-guardar')
 
         if (!esValorValido(opcionesPaginacion, paginacionTabla)) {
             return MostrarAlerta('Selecciona una paginación válida', 250, false);
+        }
+
+        if (!esValorValido(vistasProductos, vistaPreferidaProductos)) {
+            return MostrarAlerta('Selecciona una vista preferida válida para productos', 250, false);
         }
 
         // 0 = desactivado; si no, entre INACTIVIDAD_MIN y INACTIVIDAD_MAX
@@ -192,6 +226,7 @@ $(document).off('click', '#preferencias-boton-guardar')
             formato_fecha: formatoFecha,
             reloj_formato: formatoHora,
             paginacion_tabla: String(paginacionTabla),
+            vista_preferida_productos: vistaPreferidaProductos,
             seguridad_inactividad_min: tiempoInactividad,
             seguridad_2fa: verificacionDosPasos
         };

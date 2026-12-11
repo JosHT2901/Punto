@@ -3,6 +3,7 @@ async function Obtener_Datos_Iniciales() {
         const promesasBase = [
             ObtenerPermisosAPI(),
             ObtenerPreferenciasAPI(),
+            ObtenerContactosAPI()
         ];
 
         // Ejecución limpia y en paralelo mediante Promise.allSettled

@@ -1,6 +1,7 @@
 <?php 
 
-function Obtener_Marcas(): void {
+function Obtener_Marcas(): void
+{
     try {
         $sql = "SELECT 
                     ID, 
@@ -11,21 +12,18 @@ function Obtener_Marcas(): void {
                     Ultima_Actualizacion, 
                     Modificado_Por 
                 FROM marcas 
+                WHERE Habilitado = 1
                 ORDER BY Nombre ASC";
 
-        // Delegamos la ejecución a nuestro helper robusto Consultar_PDO
         $marcas = Consultar_PDO($sql);
 
-        // Verificamos que el resultado sea un arreglo válido
         if (!is_array($marcas)) {
             JsonResponse::error("No se pudo obtener el listado de marcas.", null, 500);
+            return;
         }
 
-        // Retornamos la respuesta estandarizada con éxito
         JsonResponse::success("Marcas obtenidas correctamente", $marcas);
-
     } catch (Throwable $e) {
-        // Registramos el error internamente y respondemos con error controlado
         error_log("Error crítico al obtener marcas: " . $e->getMessage());
         JsonResponse::error("Ocurrió un error inesperado al consultar las marcas.", null, 500);
     }
@@ -246,6 +244,7 @@ function Gestionar_Marcas(array $datos): void {
         JsonResponse::error($e->getMessage() ?: 'Ocurrió un error inesperado en el servidor.', null, 500);
     }
 }
+
 function Obtener_Marcas_Paginadas(array $params = []): void
 {
     try {
@@ -308,7 +307,10 @@ function Obtener_Marcas_Paginadas(array $params = []): void
 
         $datos = is_array($resultado['datos'] ?? null) ? $resultado['datos'] : [];
 
-        // 4. Enriquecer marcas de la página actual con conteo de productos activos y nombres de usuarios
+        // 4. Enriquecer marcas de la página actual con conteo de productos (ID_Marca) y nombres de usuarios
+        $productosPorMarca = [];
+        $usuariosPorId = [];
+
         if (!empty($datos) && $conexionDb instanceof PDO) {
             $idsPagina = array_values(array_unique(array_filter(array_map(static function ($marca) {
                 return (int) ($marca['ID'] ?? $marca['id'] ?? 0);
@@ -316,19 +318,24 @@ function Obtener_Marcas_Paginadas(array $params = []): void
                 return $id > 0;
             })));
 
-            $productosPorMarca = [];
             if (!empty($idsPagina)) {
-                $placeholdersProd = implode(',', array_fill(0, count($idsPagina), '?'));
-                $sqlProductos = "SELECT marca_id, COUNT(*) AS total
-                                 FROM productos
-                                 WHERE marca_id IN ({$placeholdersProd})
-                                   AND estado = 'activo'
-                                 GROUP BY marca_id";
-                $stmtProd = $conexionDb->prepare($sqlProductos);
-                $stmtProd->execute($idsPagina);
+                try {
+                    $placeholdersProd = implode(',', array_fill(0, count($idsPagina), '?'));
+                    $sqlProductos = "SELECT ID_Marca, COUNT(*) AS total
+                                     FROM productos
+                                     WHERE ID_Marca IN ({$placeholdersProd})
+                                     GROUP BY ID_Marca";
+                    $stmtProd = $conexionDb->prepare($sqlProductos);
+                    $stmtProd->execute($idsPagina);
 
-                foreach ($stmtProd->fetchAll(PDO::FETCH_ASSOC) as $filaProd) {
-                    $productosPorMarca[(int) $filaProd['marca_id']] = (int) $filaProd['total'];
+                    foreach ($stmtProd->fetchAll(PDO::FETCH_ASSOC) as $filaProd) {
+                        $idMarcaRef = (int) ($filaProd['ID_Marca'] ?? 0);
+                        if ($idMarcaRef > 0) {
+                            $productosPorMarca[$idMarcaRef] = (int) ($filaProd['total'] ?? 0);
+                        }
+                    }
+                } catch (Throwable $exProd) {
+                    error_log("Aviso al consultar productos por marca: " . $exProd->getMessage());
                 }
             }
 
@@ -345,34 +352,41 @@ function Obtener_Marcas_Paginadas(array $params = []): void
             }
             $idsUsuarios = array_values(array_unique($idsUsuarios));
 
-            $usuariosPorId = [];
             if (!empty($idsUsuarios)) {
-                $placeholdersUsers = implode(',', array_fill(0, count($idsUsuarios), '?'));
-                $sqlUsuarios = "SELECT ID, nombre_usuario
-                                FROM usuarios
-                                WHERE ID IN ({$placeholdersUsers})";
-                $stmtUsers = $conexionDb->prepare($sqlUsuarios);
-                $stmtUsers->execute($idsUsuarios);
+                try {
+                    $placeholdersUsers = implode(',', array_fill(0, count($idsUsuarios), '?'));
+                    $sqlUsuarios = "SELECT ID, nombre_usuario
+                                    FROM usuarios
+                                    WHERE ID IN ({$placeholdersUsers})";
+                    $stmtUsers = $conexionDb->prepare($sqlUsuarios);
+                    $stmtUsers->execute($idsUsuarios);
 
-                foreach ($stmtUsers->fetchAll(PDO::FETCH_ASSOC) as $u) {
-                    $usuariosPorId[(int) $u['ID']] = (string) ($u['nombre_usuario'] ?? '');
+                    foreach ($stmtUsers->fetchAll(PDO::FETCH_ASSOC) as $u) {
+                        $usuariosPorId[(int) $u['ID']] = (string) ($u['nombre_usuario'] ?? '');
+                    }
+                } catch (Throwable $exUsers) {
+                    error_log("Aviso al consultar usuarios de auditoría en marcas: " . $exUsers->getMessage());
                 }
             }
-
-            foreach ($datos as &$marca) {
-                $idMarca = (int) ($marca['ID'] ?? $marca['id'] ?? 0);
-                $regPor  = (int) ($marca['Registrado_Por'] ?? $marca['registrado_por'] ?? 0);
-                $modPor  = (int) ($marca['Modificado_Por'] ?? $marca['modificado_por'] ?? 0);
-
-                $marca['ID']                      = $idMarca;
-                $marca['Nombre']                  = (string) ($marca['Nombre'] ?? '');
-                $marca['Habilitado']              = (int) ($marca['Habilitado'] ?? 0);
-                $marca['total_productos']         = $productosPorMarca[$idMarca] ?? 0;
-                $marca['creado_por_usuario']      = $regPor > 0 ? ($usuariosPorId[$regPor] ?? null) : null;
-                $marca['actualizado_por_usuario'] = $modPor > 0 ? ($usuariosPorId[$modPor] ?? null) : null;
-            }
-            unset($marca);
         }
+
+        foreach ($datos as &$marca) {
+            $idMarca = (int) ($marca['ID'] ?? $marca['id'] ?? 0);
+            $regPor  = (int) ($marca['Registrado_Por'] ?? $marca['registrado_por'] ?? 0);
+            $modPor  = (int) ($marca['Modificado_Por'] ?? $marca['modificado_por'] ?? 0);
+
+            $marca['ID']                      = $idMarca;
+            $marca['Nombre']                  = (string) ($marca['Nombre'] ?? '');
+            $marca['Habilitado']              = (int) ($marca['Habilitado'] ?? 0);
+            $marca['Registrado_Por']          = $regPor > 0 ? $regPor : null;
+            $marca['Modificado_Por']          = $modPor > 0 ? $modPor : null;
+            $marca['Fecha_Registro']          = $marca['Fecha_Registro'] ?? null;
+            $marca['Ultima_Actualizacion']    = $marca['Ultima_Actualizacion'] ?? null;
+            $marca['total_productos']         = $productosPorMarca[$idMarca] ?? 0;
+            $marca['creado_por_usuario']      = $regPor > 0 ? ($usuariosPorId[$regPor] ?? null) : null;
+            $marca['actualizado_por_usuario'] = $modPor > 0 ? ($usuariosPorId[$modPor] ?? null) : null;
+        }
+        unset($marca);
 
         // 5. Obtener todos los IDs filtrados respetando búsqueda y orden
         $todosLosIds = [];
@@ -397,7 +411,7 @@ function Obtener_Marcas_Paginadas(array $params = []): void
                 }
 
                 $columnaOrden = (string) ($params['ordenar_por'] ?? $params['columna'] ?? 'ID');
-                $direccionOrden = strtoupper((string) ($params['direccion'] ?? 'DESC'));
+                $direccionOrden = strtoupper(trim((string) ($params['direccion'] ?? 'DESC')));
 
                 if (
                     in_array($columnaOrden, $configuracionSeguridad['columnas_orden'], true) &&
@@ -428,13 +442,11 @@ function Obtener_Marcas_Paginadas(array $params = []): void
             'todos_los_ids' => $todosLosIds,
             'params'        => $params
         ]);
-
     } catch (Throwable $e) {
         error_log("Error en Obtener_Marcas_Paginadas: " . $e->getMessage());
         JsonResponse::error("Ocurrió un error al obtener las marcas", $e->getMessage(), 500);
     }
 }
-
 
 function Obtener_Informacion_Marca(array $params = []): void {
     try {

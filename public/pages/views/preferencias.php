@@ -173,12 +173,31 @@ ob_start();
         </div>
     </div>
 
+    <div class="w-p-100 my-2 bg-white rounded-8 box-sizing row-gap-1 p-3 card js-acordeon-container flex flex-column">
+        <div class="w-p-100  fw-600 min-h-40 py-2 px-3 box-sizing bg-blue-03618d rounded-md card-header js-header-toggle cursor-pointer flex items-center justify-between gap-2">
+            <span class="texto-truncado">Vistas predeterminadas</span>
+        </div>
+
+        <div class="flex-1 min-h-0 my-2 card-body js-panel-toggle">
+            <div class="flex flex-column gap-3">
+                <div class="flex items-center justify-between flex-wrap gap-2 bg-gray-200 p-3 rounded-md">
+                    <div class="flex-1 flex justify-start items-center" style="min-width: 200px;">
+                        <label for="select-paginacion-tabla" class="block mb-0 fs-3 fw-600 pl-1 pointer">
+                            Productos
+                        </label>
+                    </div>
+                    <div class="flex items-center justify-end shrink-0 w-200" id="contenedor-select-vista-productos">
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
 </div>
 
 <?php
 // Guardamos todo el contenido en la variable del layout
 $contenido_componente = ob_get_clean();
-
+$mostrarBotonAtras=false;
 // Llamamos al layout especializado
 include_once __DIR__ . '/../layouts/protegido.boton.guardar.php';
 ?>

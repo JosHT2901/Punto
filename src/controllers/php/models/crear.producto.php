@@ -50,6 +50,13 @@ function _Asegurar_Helper_Auditoria_Producto(): void
  */
 function _Obtener_Instancia_PDO_Producto(): ?PDO
 {
+    if (function_exists('Conexion')) {
+        $conn = Conexion();
+        if ($conn instanceof PDO) {
+            return $conn;
+        }
+    }
+
     foreach (['Obtener_PDO', 'Conexion_PDO', 'Obtener_Conexion_PDO', 'getPDO'] as $fn) {
         if (function_exists($fn)) {
             $conn = $fn();
@@ -142,7 +149,7 @@ function _Revertir_Transaccion_Producto(bool $iniciadaAqui): void
  */
 function _Asegurar_Sesion_Activa(): void
 {
-    if (session_status() === PHP_SESSION_NONE) {
+    if (session_status() === PHP_SESSION_NONE && !headers_sent()) {
         session_start();
     }
 }
@@ -157,10 +164,10 @@ function _Obtener_Sesion_Id_Producto(array $datos = []): ?int
 {
     _Asegurar_Sesion_Activa();
 
-    $sesionRaw = $datos['sesion_id']
-        ?? $_SESSION['sesion_id']
+    $sesionRaw = $_SESSION['sesion_id']
         ?? $_SESSION['id_sesion']
         ?? $_SESSION['usuario']['sesion_id']
+        ?? $datos['sesion_id']
         ?? null;
 
     return ($sesionRaw !== null && is_numeric($sesionRaw) && (int)$sesionRaw > 0)
@@ -169,21 +176,20 @@ function _Obtener_Sesion_Id_Producto(array $datos = []): ?int
 }
 
 /**
- * Obtiene el ID del usuario actual desde los datos enviados o desde $_SESSION['usuario']['id'].
+ * Obtiene el ID del usuario actual desde $_SESSION o desde los datos enviados.
  *
  * @param array $datos
  * @return int|null
  */
-function _Obtener_Usuario_Id_Producto(array $datos): ?int
+function _Obtener_Usuario_Id_Producto(array $datos = []): ?int
 {
     _Asegurar_Sesion_Activa();
 
-    $usuarioRaw = $datos['usuario_id']
-        ?? $datos['Registrado_Por']
-        ?? $datos['Modificado_Por']
-        ?? $_SESSION['usuario']['id']
+    $usuarioRaw = $_SESSION['usuario']['id']
+        ?? $_SESSION['usuario']['ID']
         ?? $_SESSION['usuario_id']
         ?? $_SESSION['id_usuario']
+        ?? $datos['usuario_id']
         ?? null;
 
     return ($usuarioRaw !== null && is_numeric($usuarioRaw) && (int)$usuarioRaw > 0)
@@ -312,9 +318,102 @@ function _Eliminar_Borrador_Producto_Guardado(array $datos, ?int $usuarioId): ar
 }
 
 /**
- * Función central (1 parámetro): unifica datos y sesión, ejecuta secciones en orden
- * dentro de una transacción, elimina el borrador si existía, registra bitácora y
- * responde mediante JsonResponse solo si todo se guarda.
+ * Mueve los archivos de imagen de `uploads/borradores/{borradorId}` a `uploads/productos/{productoId}`
+ * tras confirmar el guardado del producto, limpiando la carpeta del borrador si queda vacía.
+ *
+ * @param int $borradorId
+ * @param int $productoId
+ * @return array
+ */
+function _Mover_Imagenes_Borrador_A_Producto(int $borradorId, int $productoId): array
+{
+    if ($borradorId <= 0 || $productoId <= 0) {
+        return [
+            'movidas'      => 0,
+            'archivos'     => [],
+            'borrador_id'  => $borradorId > 0 ? $borradorId : null,
+            'producto_id'  => $productoId
+        ];
+    }
+
+    $raizUploads = dirname(__DIR__, 3) . DIRECTORY_SEPARATOR . 'uploads';
+    $dirOrigen = $raizUploads . DIRECTORY_SEPARATOR . 'borradores' . DIRECTORY_SEPARATOR . $borradorId;
+
+    if (!is_dir($dirOrigen)) {
+        return [
+            'movidas'      => 0,
+            'archivos'     => [],
+            'borrador_id'  => $borradorId,
+            'producto_id'  => $productoId
+        ];
+    }
+
+    $dirDestino = $raizUploads . DIRECTORY_SEPARATOR . 'productos' . DIRECTORY_SEPARATOR . $productoId;
+    if (!is_dir($dirDestino) && !mkdir($dirDestino, 0775, true) && !is_dir($dirDestino)) {
+        error_log("No se pudo crear el directorio destino de imágenes de producto: {$dirDestino}");
+        return [
+            'movidas'      => 0,
+            'archivos'     => [],
+            'borrador_id'  => $borradorId,
+            'producto_id'  => $productoId,
+            'error'        => 'no_se_pudo_crear_destino'
+        ];
+    }
+
+    $archivosMovidos = [];
+    $entradas = scandir($dirOrigen);
+    if (is_array($entradas)) {
+        foreach ($entradas as $entrada) {
+            if ($entrada === '.' || $entrada === '..') {
+                continue;
+            }
+
+            $rutaOrigen = $dirOrigen . DIRECTORY_SEPARATOR . $entrada;
+            if (!is_file($rutaOrigen)) {
+                continue;
+            }
+
+            $nombreSeguro = basename($entrada);
+            $rutaDestino = $dirDestino . DIRECTORY_SEPARATOR . $nombreSeguro;
+
+            if (file_exists($rutaDestino)) {
+                $info = pathinfo($nombreSeguro);
+                $ext = isset($info['extension']) && $info['extension'] !== '' ? '.' . $info['extension'] : '';
+                $nombreDestino = ($info['filename'] ?? 'img') . '_' . uniqid('', true) . $ext;
+                $rutaDestino = $dirDestino . DIRECTORY_SEPARATOR . $nombreDestino;
+            } else {
+                $nombreDestino = $nombreSeguro;
+            }
+
+            if (@rename($rutaOrigen, $rutaDestino)) {
+                $archivosMovidos[] = $nombreDestino;
+            } elseif (@copy($rutaOrigen, $rutaDestino)) {
+                @unlink($rutaOrigen);
+                $archivosMovidos[] = $nombreDestino;
+            } else {
+                error_log("No se pudo mover imagen de borrador a producto: {$rutaOrigen} -> {$rutaDestino}");
+            }
+        }
+    }
+
+    // Eliminar carpeta del borrador si ya no contiene archivos o subdirectorios
+    $restantes = scandir($dirOrigen);
+    if (is_array($restantes) && count(array_diff($restantes, ['.', '..'])) === 0) {
+        @rmdir($dirOrigen);
+    }
+
+    return [
+        'movidas'     => count($archivosMovidos),
+        'archivos'    => $archivosMovidos,
+        'borrador_id' => $borradorId,
+        'producto_id' => $productoId
+    ];
+}
+
+/**
+ * Función central (1 parámetro): valida sesión y permiso `crear_productos`,
+ * unifica datos y sesión, ejecuta secciones en orden dentro de una transacción,
+ * elimina el borrador si existía, mueve imágenes a `productos`, registra bitácora y responde mediante JsonResponse.
  *
  * @param array $datos
  * @return void
@@ -331,18 +430,46 @@ function Guardar_Producto_Completo(array $datos): void
         }
     }
 
-    $usuarioId = _Obtener_Usuario_Id_Producto($datos);
-    $sucursalActualId = _Obtener_Sucursal_Actual_Producto($datos);
-    $sesionId = _Obtener_Sesion_Id_Producto($datos);
+    // 1. Validar sesión de usuario activa y obtener su ID y Sesión ID de forma segura
+    $usuarioId = (int) ($_SESSION['usuario']['id'] ?? ($_SESSION['usuario']['ID'] ?? ($_SESSION['usuario_id'] ?? ($_SESSION['id_usuario'] ?? 0))));
+    $sesionId  = $_SESSION['sesion_id'] ?? ($_SESSION['id_sesion'] ?? ($_SESSION['usuario']['sesion_id'] ?? null));
 
-    if ($usuarioId !== null) {
-        $datos['usuario_id'] = $usuarioId;
+    if ($usuarioId <= 0) {
+        JsonResponse::error('No hay una sesión activa. Por favor, inicia sesión nuevamente.', null, 401);
+        return;
     }
+
+    // 2. Validar permiso obligatorio de registro de productos (`crear_productos`)
+    $pdo = _Obtener_Instancia_PDO_Producto();
+
+    if (function_exists('TienePermiso')) {
+        $tienePermiso = TienePermiso($pdo, 'crear_productos');
+
+        if (!$tienePermiso) {
+            JsonResponse::error(
+                'No cuentas con los permisos necesarios para registrar productos.',
+                ['permiso_requerido' => 'crear_productos'],
+                403
+            );
+            return;
+        }
+    }
+
+    // Asegurar flujo exclusivo de registro nuevo
+    unset($datos['ID'], $datos['ID_Producto'], $datos['id_producto'], $datos['producto_id'], $datos['id']);
+    $datos['tipo_operacion'] = 'crear';
+
+    $sucursalActualId = _Obtener_Sucursal_Actual_Producto($datos);
+    $sesionIdNormalizada = ($sesionId !== null && is_numeric($sesionId) && (int)$sesionId > 0)
+        ? (int)$sesionId
+        : _Obtener_Sesion_Id_Producto($datos);
+
+    $datos['usuario_id'] = $usuarioId;
     if ($sucursalActualId !== null) {
         $datos['sucursal_actual'] = $sucursalActualId;
     }
-    if ($sesionId !== null) {
-        $datos['sesion_id'] = $sesionId;
+    if ($sesionIdNormalizada !== null) {
+        $datos['sesion_id'] = $sesionIdNormalizada;
     }
 
     $transaccionIniciada = false;
@@ -400,12 +527,16 @@ function Guardar_Producto_Completo(array $datos): void
         // 11. Eliminar borrador asociado si existe id_borrador / borrador_id o coincidencia
         $resultado['borrador'] = _Eliminar_Borrador_Producto_Guardado($datos, $usuarioId);
 
+        _Confirmar_Transaccion_Producto($transaccionIniciada);
+
+        // 12. Mover imágenes de borradores a productos una vez confirmado el guardado
+        $borradorIdEliminado = (int)($resultado['borrador']['borrador_id'] ?? 0);
+        $resultado['imagenes_movidas'] = _Mover_Imagenes_Borrador_A_Producto($borradorIdEliminado, $productoId);
+
         if (function_exists('RegistrarBitacoraAccion')) {
-            $accionBitacora = !empty($base['actualizado']) ? 'EDITAR' : 'CREAR';
             $nombreProducto = (string)($base['Nombre'] ?? $base['nombre'] ?? $datos['Nombre'] ?? $datos['nombre'] ?? ('ID ' . $productoId));
             $descripcionBitacora = sprintf(
-                '%s producto completo #%d (%s) en sucursal %s',
-                $accionBitacora === 'CREAR' ? 'Creó' : 'Actualizó',
+                'Creó producto completo #%d (%s) en sucursal %s',
                 $productoId,
                 $nombreProducto,
                 $sucursalActualId !== null ? '#' . $sucursalActualId : 'no especificada'
@@ -413,22 +544,21 @@ function Guardar_Producto_Completo(array $datos): void
 
             RegistrarBitacoraAccion(
                 $usuarioId,
-                $sesionId,
+                $sesionIdNormalizada,
                 'PRODUCTOS',
-                $accionBitacora,
+                'CREAR',
                 $productoId,
                 $descripcionBitacora,
-                $base['valor_anterior'] ?? null,
+                null,
                 [
-                    'producto_id'     => $productoId,
-                    'sucursal_actual' => $sucursalActualId,
-                    'borrador_id'     => $resultado['borrador']['borrador_id'] ?? null,
-                    'secciones'       => array_keys($resultado)
+                    'producto_id'      => $productoId,
+                    'sucursal_actual'  => $sucursalActualId,
+                    'borrador_id'      => $borradorIdEliminado > 0 ? $borradorIdEliminado : null,
+                    'imagenes_movidas' => $resultado['imagenes_movidas']['movidas'] ?? 0,
+                    'secciones'        => array_keys($resultado)
                 ]
             );
         }
-
-        _Confirmar_Transaccion_Producto($transaccionIniciada);
 
         JsonResponse::success(
             'Información del producto guardada correctamente.',

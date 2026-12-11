@@ -233,7 +233,9 @@
 .min-w-0 {
     min-width: 0;
 }
-
+.min-w-70 {
+    min-width: 70px;
+}
 .min-w-100 {
     min-width: 100px;
 }

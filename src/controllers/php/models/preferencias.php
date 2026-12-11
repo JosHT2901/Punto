@@ -16,25 +16,27 @@ function Obtener_Preferencias_Usuario()
 
         // 2. Consultar todas las filas clave-valor del usuario
         $filas = Consultar_PDO(
-            "SELECT clave, valor 
-             FROM usuarios_preferencias 
+            "SELECT clave, valor
+             FROM usuarios_preferencias
              WHERE usuario_id = :usuario_id",
             [':usuario_id' => $usuarioId]
         );
 
         // 3. Definir valores por defecto (si el usuario aún no guarda nada o le faltan claves nuevas)
         $preferencias = [
-            'usuario_id'              => $usuarioId,
-            'sucursal_default_id'     => null,
-            'sucursal_comportamiento' => 'sesion',
-            'sucursal_nombre'         => null,
-            'sucursal_tipo'           => null,
+            'usuario_id'                => $usuarioId,
+            'sucursal_default_id'       => null,
+            'sucursal_comportamiento'   => 'sesion',
+            'sucursal_nombre'           => null,
+            'sucursal_tipo'             => null,
             'seguridad_inactividad_min' => 0,
-            'seguridad_2fa'           => 0,
-            'reloj_formato'           => '12',
-            'reloj_mostrar_segundos'  => 1,
-            'tema_visual'             => 'light',
-            'paginacion_tabla'        => 10
+            'seguridad_2fa'             => 0,
+            'formato_fecha'             => 'd/m/Y',
+            'reloj_formato'             => 'g:i a',
+            'reloj_mostrar_segundos'    => 1,
+            'tema_visual'               => 'light',
+            'paginacion_tabla'          => 25,
+            'vista_preferida_productos' => 'precios'
         ];
 
         // 4. Sobrescribir los valores por defecto con lo guardado en la base de datos
@@ -59,7 +61,7 @@ function Obtener_Preferencias_Usuario()
             }
         }
 
-        // 5. Normalizar tipos numéricos clave para facilitar la lectura en JavaScript
+        // 5. Normalizar tipos y valores clave para facilitar la lectura en JavaScript
         if (!empty($preferencias['sucursal_default_id'])) {
             $preferencias['sucursal_default_id'] = (int) $preferencias['sucursal_default_id'];
 
@@ -77,6 +79,12 @@ function Obtener_Preferencias_Usuario()
             $preferencias['sucursal_default_id'] = null;
         }
 
+        $vistasPermitidas = ['precios', 'empaque', 'existencias', 'detalle'];
+        $vistaRaw = strtolower(trim((string) ($preferencias['vista_preferida_productos'] ?? 'precios')));
+        $preferencias['vista_preferida_productos'] = in_array($vistaRaw, $vistasPermitidas, true)
+            ? $vistaRaw
+            : 'precios';
+
         $preferencias['seguridad_inactividad_min'] = (int) $preferencias['seguridad_inactividad_min'];
         $preferencias['seguridad_2fa']             = (int) $preferencias['seguridad_2fa'];
         $preferencias['reloj_mostrar_segundos']    = (int) $preferencias['reloj_mostrar_segundos'];
@@ -84,7 +92,6 @@ function Obtener_Preferencias_Usuario()
 
         // 6. Responder con el estándar de éxito
         JsonResponse::success("Preferencias obtenidas correctamente.", $preferencias, 200);
-
     } catch (Throwable $e) {
         error_log("Error crítico en Obtener_Preferencias_Usuario: " . $e->getMessage());
         JsonResponse::error("Ocurrió un error al obtener las preferencias del usuario.", $e->getMessage(), 500);
@@ -93,6 +100,9 @@ function Obtener_Preferencias_Usuario()
 
 function Guardar_Preferencias_Usuario($data)
 {
+    $pdo = null;
+    $iniciadaTransaccion = false;
+
     try {
         if (session_status() === PHP_SESSION_NONE && !headers_sent()) {
             session_start();
@@ -111,8 +121,8 @@ function Guardar_Preferencias_Usuario($data)
         // 2. Extraer correctamente las preferencias (por si $data viene envuelto en ['preferencias' => [...]])
         $preferenciasInput = [];
         if (is_array($data)) {
-            $preferenciasInput = isset($data['preferencias']) && is_array($data['preferencias']) 
-                ? $data['preferencias'] 
+            $preferenciasInput = isset($data['preferencias']) && is_array($data['preferencias'])
+                ? $data['preferencias']
                 : $data;
         }
 
@@ -136,7 +146,7 @@ function Guardar_Preferencias_Usuario($data)
 
         if (isset($preferenciasInput['reloj_formato'])) {
             $formatosHoraValidos = ['g:i a', 'h:i:s A', 'H:i', 'H:i:s'];
-            if (!in_array((string)$preferenciasInput['reloj_formato'], $formatosHoraValidos, true)) {
+            if (!in_array((string) $preferenciasInput['reloj_formato'], $formatosHoraValidos, true)) {
                 JsonResponse::error("El formato de hora seleccionado no es válido.", null, 400);
                 return;
             }
@@ -144,9 +154,27 @@ function Guardar_Preferencias_Usuario($data)
 
         if (isset($preferenciasInput['sucursal_comportamiento'])) {
             $comportamientosValidos = ['sesion', 'actualizar'];
-            if (!in_array((string)$preferenciasInput['sucursal_comportamiento'], $comportamientosValidos, true)) {
+            if (!in_array((string) $preferenciasInput['sucursal_comportamiento'], $comportamientosValidos, true)) {
                 JsonResponse::error("El comportamiento de sucursal seleccionado no es válido.", null, 400);
                 return;
+            }
+        }
+
+        if (isset($preferenciasInput['vista_preferida_productos'])) {
+            $vistasPermitidas = ['precios', 'empaque', 'existencias', 'detalle'];
+            $vistaNormalizada = strtolower(trim((string) $preferenciasInput['vista_preferida_productos']));
+            if (!in_array($vistaNormalizada, $vistasPermitidas, true)) {
+                JsonResponse::error("La vista preferida en productos seleccionada no es válida.", null, 400);
+                return;
+            }
+            $preferenciasInput['vista_preferida_productos'] = $vistaNormalizada;
+        }
+
+        if (function_exists('Conexion')) {
+            $conn = Conexion();
+            if ($conn instanceof PDO && !$conn->inTransaction()) {
+                $pdo = $conn;
+                $iniciadaTransaccion = $pdo->beginTransaction();
             }
         }
 
@@ -177,7 +205,7 @@ function Guardar_Preferencias_Usuario($data)
 
         // 5. Registrar en la bitácora de auditoría
         $ipOrigen = $_SERVER['HTTP_X_FORWARDED_FOR'] ?? $_SERVER['REMOTE_ADDR'] ?? '0.0.0.0';
-        
+
         if (function_exists('RegistrarBitacoraAccion')) {
             RegistrarBitacoraAccion(
                 $usuarioId,
@@ -191,9 +219,17 @@ function Guardar_Preferencias_Usuario($data)
             );
         }
 
-        JsonResponse::success("Preferencias guardadas correctamente.", null, 200);
+        if ($iniciadaTransaccion && $pdo instanceof PDO && $pdo->inTransaction()) {
+            $pdo->commit();
+        }
 
+        JsonResponse::success("Preferencias guardadas correctamente.", [
+            'preferencias' => $preferenciasInput
+        ], 200);
     } catch (Throwable $e) {
+        if ($iniciadaTransaccion && $pdo instanceof PDO && $pdo->inTransaction()) {
+            $pdo->rollBack();
+        }
         error_log("Error crítico en Guardar_Preferencias_Usuario: " . $e->getMessage());
         JsonResponse::error("Ocurrió un error al guardar las preferencias.", $e->getMessage(), 500);
     }

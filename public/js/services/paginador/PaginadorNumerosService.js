@@ -5,6 +5,7 @@ window.PaginadorNumerosService = (() => {
 
     const render = ({ contenedor = '#contenedor-paginador', paginacion, callbackPagina, callbackRegistros }) => {
         const { total_paginas, pagina_actual, registros_por_p } = paginacion;
+        console.log(paginacion)
         const $paginador = $(contenedor);
         
         if (!$paginador.length) return; 

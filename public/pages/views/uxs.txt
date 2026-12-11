@@ -1,0 +1,598 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Redactor de Correos · Estilo Moderno</title>
+    <script src="https://code.jquery.com/jquery-3.7.1.min.js"></script>
+    <style>
+
+    </style>
+</head>
+<body>
+    <div class="demo-actions">
+        <button type="button" class="demo-btn" id="btnNuevoCorreo">Redactar correo</button>
+        <button type="button" class="demo-btn secondary" id="btnEditarBorrador">Editar borrador</button>
+    </div>
+
+    <script>
+        class CorreoComposerService {
+            constructor(options = {}) {
+                this.config = Object.assign({
+                    containerSelector: 'body',
+                    urlEnviar: 'api/correo_enviar.php',
+                    urlGuardarBorrador: 'api/correo_borrador_guardar.php',
+                    urlObtenerBorrador: 'api/correo_borrador_obtener.php',
+                    usuarioId: 48,
+                    maxFileSizeMb: 25,
+                    autoSaveDelayMs: 2500,
+                    plantillas: [
+                        {
+                            nombre: 'Seguimiento de pedido',
+                            asunto: 'Seguimiento de pedido y entrega',
+                            cuerpo: '<p>Hola,</p><p>Te escribo para confirmar el estatus y fecha de entrega de nuestro pedido.</p><p>Saludos.</p>'
+                        },
+                        {
+                            nombre: 'Solicitud de cotización',
+                            asunto: 'Solicitud de cotización de insumos',
+                            cuerpo: '<p>Buen día,</p><p>¿Me compartes cotización actualizada, disponibilidad y tiempos de entrega?</p><p>Gracias.</p>'
+                        }
+                    ],
+                    firma: '<p><br>--<br><strong>Atentamente</strong><br>Equipo de Operaciones</p>',
+                    onEnviado: null,
+                    onBorradorGuardado: null
+                }, options);
+
+                this.state = {
+                    borradorId: null,
+                    minimizado: false,
+                    maximizado: false,
+                    abierto: false,
+                    mostrarCc: false,
+                    mostrarCco: false,
+                    mostrarResponderA: false,
+                    mostrarProgramar: false,
+                    enviando: false,
+                    guardando: false,
+                    adjuntos: [],
+                    adjuntosGuardados: []
+                };
+
+                this._autoSaveTimer = null;
+                this._renderShell();
+                this._bindEvents();
+            }
+
+            _renderShell() {
+                const plantillasOpts = (this.config.plantillas || [])
+                    .map((tpl, idx) => `<option value="${idx}">${this._escaparHtml(tpl.nombre)}</option>`)
+                    .join('');
+
+                const html = `
+                    
+                `;
+
+                $(this.config.containerSelector).append(html);
+                this.$composer = $('#gmailComposer');
+                this.$backdrop = $('#gmailComposerBackdrop');
+                this.$editor = $('#gcCuerpo');
+                this.$fileInput = $('#gcFileInput');
+            }
+
+            _bindEvents() {
+                $('#gcBtnMin').on('click', (e) => {
+                    e.stopPropagation();
+                    this.toggleMinimizar();
+                });
+
+                $('#gmailComposerHeader').on('click', (e) => {
+                    if ($(e.target).closest('.gmail-composer-controls').length) return;
+                    if (this.state.minimizado) {
+                        this.restaurar();
+                    }
+                });
+
+                $('#gcBtnMax').on('click', (e) => {
+                    e.stopPropagation();
+                    this.toggleMaximizar();
+                });
+
+                $('#gcBtnClose').on('click', (e) => {
+                    e.stopPropagation();
+                    this.cerrar(true);
+                });
+
+                $('#gcBtnDiscard').on('click', () => {
+                    this.cerrar(false);
+                });
+
+                $('#gcToggleCc').on('click', () => {
+                    this.state.mostrarCc = !this.state.mostrarCc;
+                    $('#gcRowCc').toggleClass('is-visible', this.state.mostrarCc);
+                    if (this.state.mostrarCc) $('#gcCc').trigger('focus');
+                });
+
+                $('#gcToggleCco').on('click', () => {
+                    this.state.mostrarCco = !this.state.mostrarCco;
+                    $('#gcRowCco').toggleClass('is-visible', this.state.mostrarCco);
+                    if (this.state.mostrarCco) $('#gcCco').trigger('focus');
+                });
+
+                $('#gcToggleReplyTo').on('click', () => {
+                    this.state.mostrarResponderA = !this.state.mostrarResponderA;
+                    $('#gcRowReplyTo').toggleClass('is-visible', this.state.mostrarResponderA);
+                    if (this.state.mostrarResponderA) $('#gcReplyTo').trigger('focus');
+                });
+
+                $('#gcBtnToggleSchedule').on('click', () => {
+                    this.state.mostrarProgramar = !this.state.mostrarProgramar;
+                    $('#gcScheduleBar').toggleClass('is-visible', this.state.mostrarProgramar);
+                });
+
+                $('#gcBtnCancelSchedule').on('click', () => {
+                    this.state.mostrarProgramar = false;
+                    $('#gcProgramadoPara').val('');
+                    $('#gcScheduleBar').removeClass('is-visible');
+                    $('#gcBtnSend').text('Enviar');
+                });
+
+                $('#gcBtnConfirmSchedule').on('click', () => {
+                    const fecha = $('#gcProgramadoPara').val();
+                    if (!fecha) {
+                        $('#gcStatus').text('Elige fecha y hora');
+                        return;
+                    }
+                    $('#gcBtnSend').text('Programar');
+                    $('#gcStatus').text(`Programado para ${fecha.replace('T', ' ')}`);
+                });
+
+                $('.gc-fmt-btn[data-cmd]').on('click', (e) => {
+                    const $btn = $(e.currentTarget);
+                    const cmd = $btn.data('cmd');
+                    const val = $btn.data('val') || null;
+                    this.$editor.trigger('focus');
+                    document.execCommand(cmd, false, val);
+                    this._programarAutoGuardado();
+                });
+
+                $('#gcColorTexto').on('change', (e) => {
+                    this.$editor.trigger('focus');
+                    document.execCommand('foreColor', false, e.target.value);
+                    this._programarAutoGuardado();
+                });
+
+                $('#gcBtnLink').on('click', () => {
+                    const url = window.prompt('Ingresa la URL (https://...):', 'https://');
+                    if (!url) return;
+                    this.$editor.trigger('focus');
+                    document.execCommand('createLink', false, url.trim());
+                    this._programarAutoGuardado();
+                });
+
+                $('#gcBtnClearFmt').on('click', () => {
+                    this.$editor.trigger('focus');
+                    document.execCommand('removeFormat', false, null);
+                    this._programarAutoGuardado();
+                });
+
+                $('#gcSelectPlantilla').on('change', (e) => {
+                    const idx = Number(e.target.value);
+                    const tpl = this.config.plantillas?.[idx];
+                    if (!tpl) return;
+                    if (!$('#gcAsunto').val().trim() && tpl.asunto) {
+                        $('#gcAsunto').val(tpl.asunto);
+                    }
+                    this.$editor.html(tpl.cuerpo || '');
+                    $(e.target).val('');
+                    this._programarAutoGuardado();
+                });
+
+                $('#gcBtnSignature').on('click', () => {
+                    if (!this.config.firma) return;
+                    this.$editor.append(this.config.firma);
+                    this._programarAutoGuardado();
+                });
+
+                $('#gcBtnAttach').on('click', () => {
+                    this.$fileInput.trigger('click');
+                });
+
+                this.$fileInput.on('change', (e) => {
+                    const files = Array.from(e.target.files || []);
+                    this._agregarArchivos(files);
+                    this.$fileInput.val('');
+                });
+
+                const $dropZone = $('#gcDropZone');
+                $dropZone.on('dragover dragenter', (e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    $('#gcDropOverlay').addClass('is-active');
+                });
+
+                $dropZone.on('dragleave drop', (e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    if (e.type === 'dragleave' && e.target !== $dropZone[0] && $.contains($dropZone[0], e.relatedTarget)) {
+                        return;
+                    }
+                    $('#gcDropOverlay').removeClass('is-active');
+
+                    if (e.type === 'drop') {
+                        const files = Array.from(e.originalEvent.dataTransfer?.files || []);
+                        this._agregarArchivos(files);
+                    }
+                });
+
+                $(document).on('click', '.gc-chip-remove-new', (e) => {
+                    const uid = $(e.currentTarget).data('uid');
+                    this.state.adjuntos = this.state.adjuntos.filter(a => a.uid !== uid);
+                    this._renderAdjuntos();
+                    this._programarAutoGuardado();
+                });
+
+                $(document).on('click', '.gc-chip-remove-saved', (e) => {
+                    const idAdj = Number($(e.currentTarget).data('id'));
+                    this.state.adjuntosGuardados = this.state.adjuntosGuardados.filter(a => Number(a.id) !== idAdj);
+                    this._renderAdjuntos();
+                    this._programarAutoGuardado();
+                });
+
+                $('#gcBtnSaveDraft').on('click', () => {
+                    this.guardarBorrador(false);
+                });
+
+                $('#gmailComposerForm').on('submit', (e) => {
+                    e.preventDefault();
+                    this.enviar();
+                });
+
+                $('#gcPara, #gcCc, #gcCco, #gcReplyTo, #gcAsunto').on('input', () => this._programarAutoGuardado());
+                this.$editor.on('input', () => this._programarAutoGuardado());
+
+                this.$editor.on('keydown', (e) => {
+                    if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+                        e.preventDefault();
+                        this.enviar();
+                    }
+                });
+            }
+
+            _programarAutoGuardado() {
+                clearTimeout(this._autoSaveTimer);
+                if (!this.config.autoSaveDelayMs) return;
+                this._autoSaveTimer = setTimeout(() => {
+                    if (this.state.abierto && this._tieneContenido()) {
+                        this.guardarBorrador(true);
+                    }
+                }, this.config.autoSaveDelayMs);
+            }
+
+            _formatearTamano(bytes) {
+                const b = Number(bytes || 0);
+                if (b < 1024) return `${b} B`;
+                if (b < 1024 * 1024) return `${(b / 1024).toFixed(1)} KB`;
+                return `${(b / (1024 * 1024)).toFixed(1)} MB`;
+            }
+
+            _escaparHtml(texto) {
+                return $('<div>').text(texto ?? '').html();
+            }
+
+            _agregarArchivos(files) {
+                const maxBytes = Number(this.config.maxFileSizeMb || 25) * 1024 * 1024;
+                let agregados = 0;
+
+                files.forEach((file) => {
+                    if (file.size > maxBytes) {
+                        $('#gcStatus').text(`"${file.name}" supera ${this.config.maxFileSizeMb} MB`);
+                        return;
+                    }
+                    const uid = `${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+                    this.state.adjuntos.push({ uid, file });
+                    agregados++;
+                });
+
+                if (agregados > 0) {
+                    this._renderAdjuntos();
+                    $('#gcStatus').text(`${agregados} archivo(s) adjuntado(s)`);
+                    this._programarAutoGuardado();
+                }
+            }
+
+            _renderAdjuntos() {
+                const $area = $('#gcAttachmentsArea');
+                const guardados = this.state.adjuntosGuardados || [];
+                const nuevos = this.state.adjuntos || [];
+
+                if (!guardados.length && !nuevos.length) {
+                    $area.removeClass('has-files').empty();
+                    return;
+                }
+
+                const chipsGuardados = guardados.map(a => `
+                    <span class="gc-file-chip">
+                        <span class="gc-file-name">${this._escaparHtml(a.nombre)}</span>
+                        <span class="gc-file-size">${this._formatearTamano(a.tamano)}</span>
+                        <button type="button" class="gc-chip-remove gc-chip-remove-saved" data-id="${a.id}" title="Quitar">&times;</button>
+                    </span>
+                `).join('');
+
+                const chipsNuevos = nuevos.map(a => `
+                    <span class="gc-file-chip is-new">
+                        <span class="gc-file-name">${this._escaparHtml(a.file.name)}</span>
+                        <span class="gc-file-size">${this._formatearTamano(a.file.size)}</span>
+                        <button type="button" class="gc-chip-remove gc-chip-remove-new" data-uid="${a.uid}" title="Quitar">&times;</button>
+                    </span>
+                `).join('');
+
+                $area.addClass('has-files').html(chipsGuardados + chipsNuevos);
+            }
+
+            _limpiarCampos(datos = {}) {
+                clearTimeout(this._autoSaveTimer);
+                this.state.borradorId = datos.id || datos.borrador_id || null;
+                this.state.adjuntos = [];
+                this.state.adjuntosGuardados = Array.isArray(datos.adjuntos) ? datos.adjuntos : [];
+                this.state.mostrarProgramar = false;
+
+                $('#gcBorradorId').val(this.state.borradorId || '');
+                $('#gcPara').val(datos.para || '');
+                $('#gcCc').val(datos.cc || '');
+                $('#gcCco').val(datos.cco || '');
+                $('#gcReplyTo').val(datos.responder_a || '');
+                $('#gcProgramadoPara').val(datos.programado_para || '');
+
+                this.state.mostrarCc = Boolean(datos.cc);
+                this.state.mostrarCco = Boolean(datos.cco);
+                this.state.mostrarResponderA = Boolean(datos.responder_a);
+
+                $('#gcRowCc').toggleClass('is-visible', this.state.mostrarCc);
+                $('#gcRowCco').toggleClass('is-visible', this.state.mostrarCco);
+                $('#gcRowReplyTo').toggleClass('is-visible', this.state.mostrarResponderA);
+                $('#gcScheduleBar').removeClass('is-visible');
+                $('#gcBtnSend').text('Enviar');
+
+                $('#gcAsunto').val(datos.asunto || '');
+                this.$editor.html(datos.cuerpo || datos.cuerpo_html || '');
+
+                this._renderAdjuntos();
+                $('#gcStatus').text(this.state.borradorId ? `Borrador #${this.state.borradorId}` : 'Listo');
+                $('#gmailComposerTitle').text(this.state.borradorId ? 'Editar borrador' : 'Mensaje nuevo');
+            }
+
+            _aplicarEstadoVisual() {
+                this.$composer.toggleClass('is-open', this.state.abierto);
+                this.$composer.toggleClass('is-minimized', this.state.minimizado);
+                this.$composer.toggleClass('is-maximized', this.state.maximizado && !this.state.minimizado);
+                this.$backdrop.toggleClass('is-active', this.state.maximizado && !this.state.minimizado && this.state.abierto);
+
+                $('#gcBtnMin').attr('title', this.state.minimizado ? 'Restaurar' : 'Minimizar');
+                $('#gcBtnMax').attr('title', this.state.maximizado ? 'Restaurar tamaño' : 'Maximizar');
+            }
+
+            nuevoCorreo(prefill = {}) {
+                this._limpiarCampos(prefill);
+                this.state.abierto = true;
+                this.state.minimizado = false;
+                this.state.maximizado = false;
+                this._aplicarEstadoVisual();
+                setTimeout(() => $('#gcPara').trigger('focus'), 60);
+            }
+
+            editarBorrador(borradorOrId) {
+                this.state.abierto = true;
+                this.state.minimizado = false;
+                this._aplicarEstadoVisual();
+
+                if (typeof borradorOrId === 'object' && borradorOrId !== null) {
+                    this._limpiarCampos(borradorOrId);
+                    setTimeout(() => this.$editor.trigger('focus'), 60);
+                    return;
+                }
+
+                const idNum = Number(borradorOrId);
+                if (!idNum) {
+                    this.nuevoCorreo();
+                    return;
+                }
+
+                $('#gcStatus').text('Cargando borrador...');
+                $.ajax({
+                    url: this.config.urlObtenerBorrador,
+                    method: 'GET',
+                    data: { id: idNum, usuario_id: this.config.usuarioId },
+                    dataType: 'json'
+                }).done((resp) => {
+                    const data = resp.borrador || resp.datos || resp;
+                    this._limpiarCampos(data);
+                    setTimeout(() => this.$editor.trigger('focus'), 60);
+                }).fail(() => {
+                    $('#gcStatus').text('No se pudo cargar el borrador');
+                });
+            }
+
+            toggleMinimizar() {
+                if (!this.state.abierto) return;
+                this.state.minimizado = !this.state.minimizado;
+                if (this.state.minimizado) {
+                    this.state.maximizado = false;
+                }
+                this._aplicarEstadoVisual();
+            }
+
+            restaurar() {
+                if (!this.state.abierto) return;
+                this.state.minimizado = false;
+                this._aplicarEstadoVisual();
+            }
+
+            toggleMaximizar() {
+                if (!this.state.abierto) return;
+                this.state.minimizado = false;
+                this.state.maximizado = !this.state.maximizado;
+                this._aplicarEstadoVisual();
+            }
+
+            _construirFormData() {
+                const fd = new FormData();
+                fd.append('usuario_id', String(this.config.usuarioId));
+                fd.append('borrador_id', $('#gcBorradorId').val() || '');
+                fd.append('para', $('#gcPara').val().trim());
+                fd.append('cc', $('#gcCc').val().trim());
+                fd.append('cco', $('#gcCco').val().trim());
+                fd.append('responder_a', $('#gcReplyTo').val().trim());
+                fd.append('programado_para', $('#gcProgramadoPara').val() || '');
+                fd.append('asunto', $('#gcAsunto').val().trim());
+                fd.append('cuerpo', this.$editor.html().trim());
+                fd.append('cuerpo_texto', this.$editor.text().trim());
+
+                const idsGuardados = this.state.adjuntosGuardados.map(a => a.id);
+                fd.append('adjuntos_conservados', JSON.stringify(idsGuardados));
+
+                this.state.adjuntos.forEach((item) => {
+                    fd.append('adjuntos[]', item.file, item.file.name);
+                });
+
+                return fd;
+            }
+
+            _tieneContenido() {
+                const para = $('#gcPara').val().trim();
+                const cc = $('#gcCc').val().trim();
+                const cco = $('#gcCco').val().trim();
+                const replyTo = $('#gcReplyTo').val().trim();
+                const asunto = $('#gcAsunto').val().trim();
+                const texto = this.$editor.text().trim();
+                return Boolean(
+                    para || cc || cco || replyTo || asunto || texto ||
+                    this.state.adjuntos.length > 0 ||
+                    this.state.adjuntosGuardados.length > 0
+                );
+            }
+
+            guardarBorrador(silencioso = false) {
+                if (this.state.guardando) return Promise.resolve(null);
+                if (!this._tieneContenido() && !$('#gcBorradorId').val()) {
+                    return Promise.resolve(null);
+                }
+
+                this.state.guardando = true;
+                if (!silencioso) $('#gcStatus').text('Guardando borrador...');
+
+                return $.ajax({
+                    url: this.config.urlGuardarBorrador,
+                    method: 'POST',
+                    data: this._construirFormData(),
+                    processData: false,
+                    contentType: false,
+                    dataType: 'json'
+                }).done((resp) => {
+                    const nuevoId = resp.borrador_id || resp.id || $('#gcBorradorId').val();
+                    if (nuevoId) {
+                        this.state.borradorId = nuevoId;
+                        $('#gcBorradorId').val(nuevoId);
+                        $('#gmailComposerTitle').text('Editar borrador');
+                    }
+                    if (Array.isArray(resp.adjuntos)) {
+                        this.state.adjuntosGuardados = resp.adjuntos;
+                        this.state.adjuntos = [];
+                        this._renderAdjuntos();
+                    }
+                    $('#gcStatus').text('Borrador guardado');
+                    if (typeof this.config.onBorradorGuardado === 'function') {
+                        this.config.onBorradorGuardado(resp);
+                    }
+                }).fail(() => {
+                    $('#gcStatus').text('Sin conexión (borrador en sesión)');
+                }).always(() => {
+                    this.state.guardando = false;
+                });
+            }
+
+            enviar() {
+                if (this.state.enviando) return;
+                const para = $('#gcPara').val().trim();
+                if (!para) {
+                    $('#gcStatus').text('Indica al menos un destinatario');
+                    $('#gcPara').trigger('focus');
+                    return;
+                }
+
+                const programadoPara = $('#gcProgramadoPara').val();
+                this.state.enviando = true;
+                $('#gcBtnSend').prop('disabled', true).text(programadoPara ? 'Programando...' : 'Enviando...');
+                $('#gcStatus').text(programadoPara ? 'Programando envío...' : 'Enviando correo...');
+
+                $.ajax({
+                    url: this.config.urlEnviar,
+                    method: 'POST',
+                    data: this._construirFormData(),
+                    processData: false,
+                    contentType: false,
+                    dataType: 'json'
+                }).done((resp) => {
+                    if (resp.ok !== false) {
+                        $('#gcStatus').text(programadoPara ? 'Envío programado' : 'Correo enviado');
+                        if (typeof this.config.onEnviado === 'function') {
+                            this.config.onEnviado(resp);
+                        }
+                        this._limpiarCampos({});
+                        this.state.abierto = false;
+                        this.state.minimizado = false;
+                        this.state.maximizado = false;
+                        this._aplicarEstadoVisual();
+                    } else {
+                        $('#gcStatus').text(resp.mensaje || 'No se pudo enviar');
+                    }
+                }).fail(() => {
+                    $('#gcStatus').text('Error al conectar con el servidor');
+                }).always(() => {
+                    this.state.enviando = false;
+                    $('#gcBtnSend').prop('disabled', false).text($('#gcProgramadoPara').val() ? 'Programar' : 'Enviar');
+                });
+            }
+
+            cerrar(guardarSiHayCambios = true) {
+                clearTimeout(this._autoSaveTimer);
+                const finalizar = () => {
+                    this.state.abierto = false;
+                    this.state.minimizado = false;
+                    this.state.maximizado = false;
+                    this._aplicarEstadoVisual();
+                };
+
+                if (guardarSiHayCambios && this._tieneContenido()) {
+                    this.guardarBorrador(true).always(finalizar);
+                } else {
+                    finalizar();
+                }
+            }
+        }
+
+        const composer = new CorreoComposerService({
+            usuarioId: 48,
+            maxFileSizeMb: 25,
+            urlEnviar: 'api/correo_enviar.php',
+            urlGuardarBorrador: 'api/correo_borrador_guardar.php',
+            urlObtenerBorrador: 'api/correo_borrador_obtener.php'
+        });
+
+        $('#btnNuevoCorreo').on('click', () => composer.nuevoCorreo());
+
+        $('#btnEditarBorrador').on('click', () => {
+            composer.editarBorrador({
+                id: 24,
+                para: 'logistica@proveedor.com',
+                cc: 'admin@empresa.com',
+                responder_a: 'soporte@empresa.com',
+                asunto: 'Pedido de empaques y bolsas',
+                cuerpo: '<p>Hola, adjunto especificaciones y cantidades.</p>',
+                adjuntos: [
+                    { id: 501, nombre: 'catalogo_empaques.pdf', tamano: 428900 }
+                ]
+            });
+        });
+    </script>
+</body>
+</html>

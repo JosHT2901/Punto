@@ -61,6 +61,10 @@ style="z-index: 10000;" id="menu-contenedor-usuario">
             <i class="icon ph ph-info fs-5 w-20"></i>
             <span class="fs-3">Ayuda</span>
         </a>
+        <a class="h-40 min-w-100 flex justify-start items-center rounded-md btn btn-option flex-shrink-0 cursor-pointer" id="menu-link-ticket">
+            <i class="icon vf-ic_fluent_flag_24_filled fs-5 w-20"></i>
+            <span class="fs-3">Reportar problema</span>
+        </a>
     </div>
 
     <div class="border-t-1 border-default flex flex-column py-2 row-gap-1">

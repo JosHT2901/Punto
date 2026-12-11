@@ -1,10 +1,7 @@
-<?php 
+<?php
 
-/**
- * Obtiene el listado completo de categorías ordenadas alfabéticamente
- * @return array
- */
-function Obtener_Categorias(): array {
+function Obtener_Categorias(): array
+{
     try {
         $sql = "SELECT 
                     ID, 
@@ -15,22 +12,19 @@ function Obtener_Categorias(): array {
                     Ultima_Actualizacion, 
                     Modificado_Por 
                 FROM categorias 
+                WHERE Habilitado = 1
                 ORDER BY Nombre ASC";
 
-        // Delegamos la ejecución a nuestro helper robusto Consultar_PDO
         $categorias = Consultar_PDO($sql);
 
-        // Verificamos que el resultado sea un arreglo válido
         return is_array($categorias) ? $categorias : [];
-
     } catch (Throwable $e) {
-        // Registramos el error internamente y retornamos un array vacío para no romper la interfaz
         error_log("Error crítico al obtener categorías: " . $e->getMessage());
         return [];
     }
 }
-
-function Gestionar_Categorias(array $datos): void {
+function Gestionar_Categorias(array $datos): void
+{
     try {
         // 1. Asegurar que la sesión esté iniciada
         if (session_status() === PHP_SESSION_NONE) {
@@ -54,7 +48,7 @@ function Gestionar_Categorias(array $datos): void {
 
         // 5. Validar permisos usando la función TienePermiso()
         $permisoRequerido = ($tipo === 'editar') ? 'editar_categorias' : 'crear_categorias';
-        
+
         if (!TienePermiso($pdo, $permisoRequerido)) {
             JsonResponse::error('No cuentas con los permisos necesarios para realizar esta acción.', null, 403);
             return;
@@ -249,7 +243,6 @@ function Gestionar_Categorias(array $datos): void {
             'nombre_categoria' => $nombreCategoria,
             'total_atributos'  => $atributosInsertados
         ], 201);
-
     } catch (PDOException $e) {
         if (isset($pdo) && $pdo->inTransaction()) {
             $pdo->rollBack();
@@ -268,7 +261,6 @@ function Gestionar_Categorias(array $datos): void {
 
         error_log("Error de BD al gestionar categoría: " . $e->getMessage());
         JsonResponse::error('Error de BD: ' . $e->getMessage(), null, 500);
-
     } catch (Throwable $e) {
         if (isset($pdo) && $pdo->inTransaction()) {
             $pdo->rollBack();
@@ -277,7 +269,8 @@ function Gestionar_Categorias(array $datos): void {
         JsonResponse::error($e->getMessage() ?: 'Ocurrió un error inesperado en el servidor.', null, 500);
     }
 }
-function Obtener_Atributos(): void {
+function Obtener_Atributos(): void
+{
     try {
         $sql = "SELECT 
                     ID, 
@@ -288,7 +281,7 @@ function Obtener_Atributos(): void {
                     Creado_Por 
                 FROM categoria_atributos
                 ORDER BY Nombre_Atributo ASC";
-        
+
         // Ejecutamos la consulta general sin parámetros
         $atributos = Consultar_PDO($sql);
 
@@ -297,11 +290,10 @@ function Obtener_Atributos(): void {
 
         // Retornamos la respuesta exitosa estandarizada con JsonResponse
         JsonResponse::success("Atributos obtenidos correctamente", $listaAtributos, 200);
-
     } catch (Throwable $e) {
         // Registramos el error internamente por seguridad
         error_log("Error crítico al obtener los atributos de categorías: " . $e->getMessage());
-        
+
         // Retornamos una respuesta de error controlada al cliente
         JsonResponse::error("Ocurrió un error al obtener los atributos", null, 500);
     }
@@ -315,7 +307,7 @@ function Obtener_Categorias_Paginadas(array $params = []): void
             $params = array_merge($params, $params['filtros']);
         }
 
-        // 2. Condiciones SQL adicionales (solo columnas reales de `categorias`)
+        // 2. Condiciones SQL adicionales (columnas reales de `categorias`)
         $condicionesExtra = [];
         $estadoVal = $params['Habilitado'] ?? $params['habilitado'] ?? null;
 
@@ -335,7 +327,7 @@ function Obtener_Categorias_Paginadas(array $params = []): void
                 : "({$params['custom_where']}) AND ({$customWhereSQL})";
         }
 
-        // 3. Whitelists de seguridad basadas en `categorias`
+        // 3. Whitelists de seguridad basadas en las columnas de `categorias`
         $configuracionSeguridad = [
             'columnas_busqueda' => [
                 'Nombre'
@@ -345,7 +337,8 @@ function Obtener_Categorias_Paginadas(array $params = []): void
                 'ID',
                 'Nombre',
                 'Habilitado',
-                'Fecha_Registro'
+                'Fecha_Registro',
+                'Ultima_Actualizacion'
             ]
         ];
 
@@ -366,7 +359,7 @@ function Obtener_Categorias_Paginadas(array $params = []): void
 
         $datos = is_array($resultado['datos'] ?? null) ? $resultado['datos'] : [];
 
-        // 4. Enriquecer cada categoría de la página actual con atributos, conteo de productos activos y usuarios
+        // 4. Enriquecer cada categoría de la página actual con atributos, conteo de productos y usuarios
         if (!empty($datos) && $conexionDb instanceof PDO) {
             $idsPagina = array_values(array_unique(array_filter(array_map(static function ($cat) {
                 return (int) ($cat['ID'] ?? $cat['id'] ?? 0);
@@ -381,51 +374,51 @@ function Obtener_Categorias_Paginadas(array $params = []): void
                 $placeholders = implode(',', array_fill(0, count($idsPagina), '?'));
 
                 // Atributos de la categoría
-                $sqlAtributos = "SELECT ID, ID_Categoria, Nombre_Atributo, Tipo_Dato, Fecha_Creacion
-                                 FROM categoria_atributos
-                                 WHERE ID_Categoria IN ({$placeholders})";
-                $stmtAttr = $conexionDb->prepare($sqlAtributos);
-                $stmtAttr->execute($idsPagina);
-                $todosAtributos = $stmtAttr->fetchAll(PDO::FETCH_ASSOC);
+                try {
+                    $sqlAtributos = "SELECT ID, ID_Categoria, Nombre_Atributo, Tipo_Dato, Fecha_Creacion
+                                     FROM categoria_atributos
+                                     WHERE ID_Categoria IN ({$placeholders})";
+                    $stmtAttr = $conexionDb->prepare($sqlAtributos);
+                    $stmtAttr->execute($idsPagina);
+                    $todosAtributos = $stmtAttr->fetchAll(PDO::FETCH_ASSOC);
 
-                foreach ($todosAtributos as $attr) {
-                    $idCat = (int) $attr['ID_Categoria'];
-                    $atributosPorCategoria[$idCat][] = $attr;
+                    foreach ($todosAtributos as $attr) {
+                        $idCat = (int) ($attr['ID_Categoria'] ?? 0);
+                        if ($idCat > 0) {
+                            $atributosPorCategoria[$idCat][] = $attr;
+                        }
+                    }
+                } catch (Throwable $exAttr) {
+                    error_log("Aviso al consultar atributos de categorías: " . $exAttr->getMessage());
                 }
 
-                // Conteo de productos activos (`estado = 'activo'`) por categoria_id
-                $sqlProductos = "SELECT categoria_id, COUNT(*) AS total
-                                 FROM productos
-                                 WHERE categoria_id IN ({$placeholders})
-                                   AND estado = 'activo'
-                                 GROUP BY categoria_id";
-                $stmtProd = $conexionDb->prepare($sqlProductos);
-                $stmtProd->execute($idsPagina);
-                $conteosProductos = $stmtProd->fetchAll(PDO::FETCH_ASSOC);
+                // Conteo de productos por categoría
+                try {
+                    $sqlProductos = "SELECT categoria_id, COUNT(*) AS total
+                                     FROM productos
+                                     WHERE categoria_id IN ({$placeholders})
+                                     GROUP BY categoria_id";
+                    $stmtProd = $conexionDb->prepare($sqlProductos);
+                    $stmtProd->execute($idsPagina);
+                    $conteosProductos = $stmtProd->fetchAll(PDO::FETCH_ASSOC);
 
-                foreach ($conteosProductos as $filaProd) {
-                    $idCat = (int) $filaProd['categoria_id'];
-                    $productosPorCategoria[$idCat] = (int) $filaProd['total'];
+                    foreach ($conteosProductos as $filaProd) {
+                        $idCat = (int) ($filaProd['categoria_id'] ?? 0);
+                        if ($idCat > 0) {
+                            $productosPorCategoria[$idCat] = (int) ($filaProd['total'] ?? 0);
+                        }
+                    }
+                } catch (Throwable $exProd) {
+                    error_log("Aviso al consultar productos por categoría: " . $exProd->getMessage());
                 }
             }
 
-            // Recolectar IDs de usuarios referenciados en creación y modificación
+            // Recolectar IDs de usuarios referenciados en Registrado_Por y Modificado_Por
             $idsUsuarios = [];
             foreach ($datos as $cat) {
-                $regPor = (int) (
-                    $cat['Registrado_Por']
-                    ?? $cat['registrado_por']
-                    ?? $cat['Creado_Por']
-                    ?? $cat['creado_por']
-                    ?? 0
-                );
-                $modPor = (int) (
-                    $cat['Modificado_Por']
-                    ?? $cat['modificado_por']
-                    ?? $cat['Actualizado_Por']
-                    ?? $cat['actualizado_por']
-                    ?? 0
-                );
+                $regPor = (int) ($cat['Registrado_Por'] ?? $cat['registrado_por'] ?? 0);
+                $modPor = (int) ($cat['Modificado_Por'] ?? $cat['modificado_por'] ?? 0);
+
                 if ($regPor > 0) {
                     $idsUsuarios[] = $regPor;
                 }
@@ -437,43 +430,37 @@ function Obtener_Categorias_Paginadas(array $params = []): void
 
             $usuariosPorId = [];
             if (!empty($idsUsuarios)) {
-                $placeholdersUsers = implode(',', array_fill(0, count($idsUsuarios), '?'));
-                $sqlUsuarios = "SELECT ID, nombre_usuario
-                                FROM usuarios
-                                WHERE ID IN ({$placeholdersUsers})";
-                $stmtUsers = $conexionDb->prepare($sqlUsuarios);
-                $stmtUsers->execute($idsUsuarios);
-                $filasUsuarios = $stmtUsers->fetchAll(PDO::FETCH_ASSOC);
+                try {
+                    $placeholdersUsers = implode(',', array_fill(0, count($idsUsuarios), '?'));
+                    $sqlUsuarios = "SELECT ID, nombre_usuario
+                                    FROM usuarios
+                                    WHERE ID IN ({$placeholdersUsers})";
+                    $stmtUsers = $conexionDb->prepare($sqlUsuarios);
+                    $stmtUsers->execute($idsUsuarios);
+                    $filasUsuarios = $stmtUsers->fetchAll(PDO::FETCH_ASSOC);
 
-                foreach ($filasUsuarios as $u) {
-                    $usuariosPorId[(int) $u['ID']] = (string) ($u['nombre_usuario'] ?? '');
+                    foreach ($filasUsuarios as $u) {
+                        $usuariosPorId[(int) $u['ID']] = (string) ($u['nombre_usuario'] ?? '');
+                    }
+                } catch (Throwable $exUsers) {
+                    error_log("Aviso al consultar usuarios de auditoría en categorías: " . $exUsers->getMessage());
                 }
             }
 
             foreach ($datos as &$categoria) {
-                $idCat = (int) ($categoria['ID'] ?? $categoria['id'] ?? 0);
-                $totalProd = $productosPorCategoria[$idCat] ?? 0;
-
-                $regPor = (int) (
-                    $categoria['Registrado_Por']
-                    ?? $categoria['registrado_por']
-                    ?? $categoria['Creado_Por']
-                    ?? $categoria['creado_por']
-                    ?? 0
-                );
-                $modPor = (int) (
-                    $categoria['Modificado_Por']
-                    ?? $categoria['modificado_por']
-                    ?? $categoria['Actualizado_Por']
-                    ?? $categoria['actualizado_por']
-                    ?? 0
-                );
+                $idCat  = (int) ($categoria['ID'] ?? $categoria['id'] ?? 0);
+                $regPor = (int) ($categoria['Registrado_Por'] ?? $categoria['registrado_por'] ?? 0);
+                $modPor = (int) ($categoria['Modificado_Por'] ?? $categoria['modificado_por'] ?? 0);
 
                 $categoria['ID']                      = $idCat;
                 $categoria['Nombre']                  = (string) ($categoria['Nombre'] ?? '');
                 $categoria['Habilitado']              = (int) ($categoria['Habilitado'] ?? 0);
+                $categoria['Registrado_Por']          = $regPor > 0 ? $regPor : null;
+                $categoria['Modificado_Por']          = $modPor > 0 ? $modPor : null;
+                $categoria['Fecha_Registro']          = $categoria['Fecha_Registro'] ?? null;
+                $categoria['Ultima_Actualizacion']    = $categoria['Ultima_Actualizacion'] ?? null;
                 $categoria['atributos']               = $atributosPorCategoria[$idCat] ?? [];
-                $categoria['total_productos']         = $totalProd;
+                $categoria['total_productos']         = $productosPorCategoria[$idCat] ?? 0;
                 $categoria['creado_por_usuario']      = $regPor > 0 ? ($usuariosPorId[$regPor] ?? null) : null;
                 $categoria['actualizado_por_usuario'] = $modPor > 0 ? ($usuariosPorId[$modPor] ?? null) : null;
             }
@@ -503,7 +490,7 @@ function Obtener_Categorias_Paginadas(array $params = []): void
                 }
 
                 $columnaOrden = (string) ($params['ordenar_por'] ?? $params['columna'] ?? 'ID');
-                $direccionOrden = strtoupper((string) ($params['direccion'] ?? 'DESC'));
+                $direccionOrden = strtoupper(trim((string) ($params['direccion'] ?? 'DESC')));
 
                 if (
                     in_array($columnaOrden, $configuracionSeguridad['columnas_orden'], true) &&
@@ -534,7 +521,6 @@ function Obtener_Categorias_Paginadas(array $params = []): void
             'todos_los_ids' => $todosLosIds,
             'params'        => $params
         ]);
-
     } catch (Throwable $e) {
         error_log("Error en Obtener_Categorias_Paginadas: " . $e->getMessage());
         JsonResponse::error("Ocurrió un error al obtener las categorías", $e->getMessage(), 500);
@@ -542,7 +528,8 @@ function Obtener_Categorias_Paginadas(array $params = []): void
 }
 
 
-function Obtener_Categoria_Por_Id(array $params = []): void {
+function Obtener_Categoria_Por_Id(array $params = []): void
+{
     try {
         // Obtenemos el ID de los parámetros enviados (soporta id o id_categoria)
         $idCategoria = $params['id'] ?? $params['id_categoria'] ?? null;
@@ -591,14 +578,14 @@ function Obtener_Categoria_Por_Id(array $params = []): void {
 
         // 3. Responder con éxito usando la estructura estándar del sistema
         JsonResponse::success("Categoría obtenida correctamente", $categoria);
-
     } catch (Throwable $e) {
         error_log("Error en Obtener_Categoria_Por_Id: " . $e->getMessage());
         JsonResponse::error("Ocurrió un error al obtener la categoría", $e->getMessage(), 500);
     }
 }
 
-function Cambiar_Estado_Categoria(array $params = []): void {
+function Cambiar_Estado_Categoria(array $params = []): void
+{
     try {
         // 1. Asegurar que la sesión esté iniciada
         if (session_status() === PHP_SESSION_NONE) {
@@ -625,13 +612,13 @@ function Cambiar_Estado_Categoria(array $params = []): void {
 
         // 5. Obtener y validar los parámetros recibidos
         $idCategoria = !empty($params['id'] ?? $params['id_categoria']) ? intval($params['id'] ?? $params['id_categoria']) : 0;
-        
+
         // El estado al que se desea cambiar: 1 (Habilitar) o 0 (Deshabilitar)
         if (!isset($params['habilitado']) && !isset($params['Habilitado'])) {
             JsonResponse::error('El estado de habilitación es obligatorio.', null, 400);
             return;
         }
-        
+
         $nuevoEstado = intval($params['habilitado'] ?? $params['Habilitado']);
         $nuevoEstado = ($nuevoEstado === 1) ? 1 : 0; // Asegurar que sea estrictamente 0 o 1
 
@@ -716,7 +703,6 @@ function Cambiar_Estado_Categoria(array $params = []): void {
             'id'         => $idCategoria,
             'habilitado' => $nuevoEstado
         ]);
-
     } catch (Throwable $e) {
         if (isset($pdo) && $pdo->inTransaction()) {
             $pdo->rollBack();
@@ -726,7 +712,8 @@ function Cambiar_Estado_Categoria(array $params = []): void {
     }
 }
 
-function Habilitar_Masivo_Categorias(array $datosCrudos): void {
+function Habilitar_Masivo_Categorias(array $datosCrudos): void
+{
     try {
         // 1. Asegurar sesión activa
         if (session_status() === PHP_SESSION_NONE) {
@@ -754,7 +741,7 @@ function Habilitar_Masivo_Categorias(array $datosCrudos): void {
         if (empty($ids) && isset($datosCrudos['id'])) {
             $ids = [$datosCrudos['id']];
         }
-        
+
         if (is_string($ids)) {
             $ids = json_decode($ids, true) ?? [];
         }
@@ -850,7 +837,6 @@ function Habilitar_Masivo_Categorias(array $datosCrudos): void {
         ];
 
         JsonResponse::success("Proceso de habilitación completado.", $dataRespuesta, 200);
-
     } catch (Throwable $e) {
         if (isset($pdo) && $pdo->inTransaction()) {
             $pdo->rollBack();
@@ -861,7 +847,8 @@ function Habilitar_Masivo_Categorias(array $datosCrudos): void {
 }
 
 
-function Deshabilitar_Masivo_Categorias(array $datosCrudos): void {
+function Deshabilitar_Masivo_Categorias(array $datosCrudos): void
+{
     try {
         // 1. Asegurar sesión activa
         if (session_status() === PHP_SESSION_NONE) {
@@ -889,7 +876,7 @@ function Deshabilitar_Masivo_Categorias(array $datosCrudos): void {
         if (empty($ids) && isset($datosCrudos['id'])) {
             $ids = [$datosCrudos['id']];
         }
-        
+
         if (is_string($ids)) {
             $ids = json_decode($ids, true) ?? [];
         }
@@ -1000,7 +987,6 @@ function Deshabilitar_Masivo_Categorias(array $datosCrudos): void {
         ];
 
         JsonResponse::success("Proceso de deshabilitación completado.", $dataRespuesta, 200);
-
     } catch (Throwable $e) {
         if (isset($pdo) && $pdo->inTransaction()) {
             $pdo->rollBack();
@@ -1017,13 +1003,13 @@ function Exportar_Categorias($datos)
 
     $sql = "SELECT ID, Nombre, Habilitado, Fecha_Registro, Ultima_Actualizacion 
             FROM categorias";
-    
+
     $params = [];
 
     // Solo agregamos la cláusula WHERE y el filtro si realmente hay IDs seleccionados
     if (!empty($seleccion) && is_array($seleccion)) {
         $idsLimpios = array_filter(array_map('intval', $seleccion));
-        
+
         if (!empty($idsLimpios)) {
             $placeholders = implode(',', array_fill(0, count($idsLimpios), '?'));
             $sql .= " WHERE ID IN ({$placeholders})"; // Aquí nace el WHERE de forma limpia
@@ -1034,15 +1020,16 @@ function Exportar_Categorias($datos)
     $sql .= " ORDER BY ID DESC";
 
     EjecutarExportacion(
-        $formato,            
-        $sql,                
-        $params,             
-        'Listado de Categorías', 
-        'categorias_reporte'    
+        $formato,
+        $sql,
+        $params,
+        'Listado de Categorías',
+        'categorias_reporte'
     );
 }
 
-function Importar_Categorias(array $datosCrudos = []): void {
+function Importar_Categorias(array $datosCrudos = []): void
+{
     try {
         if (session_status() === PHP_SESSION_NONE) {
             session_start();
@@ -1363,7 +1350,8 @@ function Importar_Categorias(array $datosCrudos = []): void {
     }
 }
 
-function Obtener_Atributos_Agrupados(): void {
+function Obtener_Atributos_Agrupados(): void
+{
     try {
         $sql = "SELECT 
                     ID, 
@@ -1397,7 +1385,6 @@ function Obtener_Atributos_Agrupados(): void {
 
         // Retornamos la respuesta exitosa en un solo arreglo
         JsonResponse::success("Atributos agrupados por categoría obtenidos correctamente", $resultadoUnico, 200);
-
     } catch (Throwable $e) {
         error_log("Error crítico al obtener los atributos agrupados por categoría: " . $e->getMessage());
         JsonResponse::error("Ocurrió un error al obtener los atributos", null, 500);

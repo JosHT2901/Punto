@@ -724,3 +724,51 @@ function Buscar_Productos_Servicio(): void
         JsonResponse::error("Ocurrió un error inesperado al consultar los productos.", $e->getMessage(), 500);
     }
 }
+
+
+function Obtener_Productos_Paginados(array $params = []): void
+{
+    try {
+        if (session_status() === PHP_SESSION_NONE && !headers_sent()) {
+            session_start();
+        }
+
+        $pdo = Conexion();
+
+        $usuarioId = (int) ($_SESSION['usuario']['id'] ?? $_SESSION['usuario']['ID'] ?? $_SESSION['usuario_id'] ?? 0);
+        if ($usuarioId <= 0) {
+            JsonResponse::error('No hay una sesión de usuario activa.', null, 401);
+            return;
+        }
+
+        if (function_exists('TienePermiso') && !TienePermiso($pdo, 'ver_productos')) {
+            JsonResponse::error('No cuentas con los permisos necesarios para consultar productos.', null, 403);
+            return;
+        }
+
+        $vistasPermitidas = ['precios', 'empaque', 'existencias', 'ubicacion', 'relacionados', 'detalle', 'fiscal'];
+        $vistaRaw = strtolower(trim((string) ($params['vista'] ?? ($params['vista_preferida'] ?? 'precios'))));
+        $vistaActiva = in_array($vistaRaw, $vistasPermitidas, true) ? $vistaRaw : 'precios';
+
+        $resultado = match ($vistaActiva) {
+            'precios'      => Obtener_Productos_Vista_Precios($pdo, $params),
+            'empaque'      => Obtener_Productos_Vista_Empaque($pdo, $params),
+            'existencias'  => Obtener_Productos_Vista_Existencias($pdo, $params),
+            'ubicacion'    => Obtener_Productos_Vista_Ubicacion($pdo, $params),
+            'relacionados' => Obtener_Productos_Vista_Relacionados($pdo, $params),
+            'detalle'      => Obtener_Productos_Vista_Detalle($pdo, $params),
+            'fiscal'       => Obtener_Productos_Vista_Fiscal($pdo, $params),
+        };
+
+        JsonResponse::success('Productos obtenidos correctamente.', [
+            'sinDatos'      => empty($resultado['datos']),
+            'datos'         => $resultado['datos'],
+            'todos_los_ids' => $resultado['todos_los_ids'],
+            'vista'         => $vistaActiva,
+            'paginacion'    => $resultado['paginacion']
+        ], 200);
+    } catch (Throwable $e) {
+        error_log('Error crítico en Obtener_Productos_Paginados: ' . $e->getMessage());
+        JsonResponse::error('Ocurrió un error al obtener los productos.', $e->getMessage(), 500);
+    }
+}

@@ -1,0 +1,327 @@
+/* Chips de destinatarios */
+#gcComposerAside .gc-recipient-row {
+    padding: 4px 8px !important;
+    gap: 6px !important;
+    flex-wrap: nowrap;
+    flex-shrink: 0;
+}
+
+.gc-chips-box,
+.gc-chips-list {
+    min-width: 0;
+    max-width: 100%;
+}
+
+#gcComposerAside .gc-chips-box {
+    min-height: 26px !important;
+    max-height: 68px !important;
+    overflow-y: auto !important;
+    overflow-x: hidden !important;
+    padding-block: 2px;
+}
+
+#gcComposerAside .gc-chip-input {
+    height: 24px !important;
+    min-height: 24px !important;
+}
+
+.gc-recipient-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    max-width: 100%;
+    padding: 2px 8px;
+    border-radius: 999px;
+    background-color: #e2e8f0;
+    border: 1px solid #cbd5e1;
+    color: #0f172a;
+    font-size: 0.76rem;
+    font-weight: 500;
+    line-height: 1.25;
+    transition: background-color 0.12s ease, border-color 0.12s ease;
+}
+
+.gc-recipient-chip:hover {
+    background-color: #dbeafe;
+    border-color: #93c5fd;
+}
+
+.gc-recipient-chip.is-invalid {
+    background-color: #fef2f2;
+    border-color: #fca5a5;
+    color: #991b1b;
+}
+
+.gc-chip-text {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.gc-chip-email {
+    color: #475569;
+    font-size: 0.72rem;
+}
+
+.gc-recipient-chip.is-invalid .gc-chip-email {
+    color: #b91c1c;
+}
+
+.gc-chip-remove {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    width: 16px;
+    height: 16px;
+    padding: 0;
+    border: none;
+    border-radius: 999px;
+    background: transparent;
+    color: inherit;
+    font-size: 0.85rem;
+    line-height: 1;
+    cursor: pointer;
+    transition: background-color 0.12s ease, color 0.12s ease;
+}
+
+.gc-chip-remove:hover,
+.gc-chip-remove:focus-visible {
+    background-color: rgba(15, 23, 42, 0.14);
+    color: #0f172a;
+    outline: none;
+}
+
+.gc-recipient-chip.is-invalid .gc-chip-remove:hover,
+.gc-recipient-chip.is-invalid .gc-chip-remove:focus-visible {
+    background-color: rgba(185, 28, 28, 0.18);
+    color: #7f1d1d;
+}
+
+/* Contenedor principal acotado a la ventana */
+aside.gc-composer,
+aside.gc-composer *,
+#gcComposerAside,
+#gcComposerAside * {
+    box-sizing: border-box;
+}
+
+aside.gc-composer,
+#gcComposerAside {
+    position: fixed;
+    bottom: 12px;
+    right: 24px;
+    display: none;
+    flex-direction: column;
+    min-width: 0;
+    width: min(480px, calc(100vw - 36px));
+    max-width: calc(100vw - 16px);
+    max-height: calc(100vh - 24px);
+    overflow: hidden;
+    transition: right 0.16s ease, width 0.16s ease, height 0.16s ease, top 0.16s ease, left 0.16s ease, bottom 0.16s ease;
+}
+
+aside.gc-composer.is-open,
+#gcComposerAside.is-open {
+    display: flex;
+}
+
+/* Formulario sin scroll propio: fija Para/CC/CCO, herramientas y botón de enviar */
+#gcComposerAside #gcForm {
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 auto;
+    min-width: 0;
+    min-height: 0;
+    max-width: 100%;
+    overflow: hidden;
+}
+
+/* Encabezado, filas Para/CC/CCO, asunto y pie/herramientas fijos */
+#gcComposerAside .gc-recipient-row,
+#gcComposerAside .gc-subject-row,
+#gcComposerAside [id^="gcRow"],
+#gcComposerAside .gc-toolbar-row,
+#gcComposerAside .gc-footer,
+#gcComposerAside #gcFooter,
+#gcComposerAside .gc-actions-bar {
+    flex-shrink: 0;
+}
+
+/* Único contenedor con scroll que engloba archivos/adjuntos + cuerpo */
+#gcComposerAside #gcDropZone,
+#gcComposerAside .gc-body-scroll-container {
+    display: flex !important;
+    flex-direction: column !important;
+    flex: 1 1 auto !important;
+    min-width: 0 !important;
+    min-height: 0 !important;
+    max-width: 100% !important;
+    padding: 8px 10px !important;
+    overflow-x: hidden !important;
+    overflow-y: auto !important;
+    scrollbar-gutter: stable;
+}
+
+/* Archivos y editor dentro del mismo contenedor desplazable */
+#gcComposerAside .gc-attachments-list,
+#gcComposerAside #gcAttachmentsList,
+#gcComposerAside #gcAttachmentsContainer {
+    flex: 0 0 auto !important;
+    max-height: none !important;
+    overflow-x: hidden !important;
+    overflow-y: visible !important;
+}
+
+#gcComposerAside #gcCuerpo,
+#gcComposerAside .gc-rich-editor {
+    box-sizing: border-box !important;
+    width: 100% !important;
+    min-width: 0 !important;
+    max-width: 100% !important;
+    min-height: 80px !important;
+    height: auto !important;
+    flex: 1 0 auto !important;
+    line-height: 1.5;
+    overflow-x: hidden !important;
+    overflow-y: visible !important;
+    overflow-wrap: anywhere;
+    word-break: break-word;
+}
+
+.gc-editor i,
+.gc-editor em,
+[contenteditable="true"] i,
+[contenteditable="true"] em {
+    font-style: italic;
+    padding-inline-end: 0.08em;
+}
+
+#gcComposerAside .gc-format-toolbar {
+    display: flex;
+    flex-wrap: nowrap;
+    align-items: center;
+    flex: 1 1 auto;
+    min-width: 0;
+    max-width: 100%;
+    overflow: hidden;
+}
+
+#gcComposerAside .gc-history-toolbar {
+    display: flex;
+    flex-wrap: nowrap;
+    align-items: center;
+    flex: 0 0 auto;
+    flex-shrink: 0;
+    white-space: nowrap;
+}
+
+#gcComposerAside #gcFmtMore.has-overflow-items {
+    background-color: #e2e8f0;
+    color: #0f172a;
+}
+
+#gcComposerAside .gc-rich-editor p,
+#gcComposerAside .gc-rich-editor div:not(.gc-inline-img-wrap):not(.gc-img-toolbar),
+#gcComposerAside .gc-rich-editor blockquote,
+#gcComposerAside .gc-rich-editor ul,
+#gcComposerAside .gc-rich-editor ol {
+    overflow-wrap: anywhere;
+    word-break: break-word;
+}
+
+.gc-rich-editor ul,
+.gc-rich-editor ol {
+    margin: 6px 0;
+    padding-left: 24px;
+}
+
+.gc-rich-editor ul {
+    list-style-type: disc;
+}
+
+.gc-rich-editor ol {
+    list-style-type: decimal;
+}
+
+.gc-rich-editor blockquote {
+    margin: 6px 0;
+    padding: 4px 12px;
+    border-left: 3px solid #cbd5e1;
+    color: #475569;
+}
+
+.gc-hidden-force {
+    display: none !important;
+}
+
+#gcComposerAside.gc-maximized {
+    max-height: calc(100vh - 12px);
+}
+
+#gcComposerAside.gc-maximized #gcForm {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow: hidden;
+}
+
+#gcComposerAside.gc-maximized #gcDropZone,
+#gcComposerAside.gc-maximized .gc-body-scroll-container {
+    flex: 1 1 auto !important;
+    min-height: 0 !important;
+    overflow-y: auto !important;
+}
+
+#gcComposerAside.gc-minimized {
+    max-height: none;
+}
+
+@media (max-width: 376px) {
+    .gc-color-dual {
+        grid-template-columns: minmax(0, 158px);
+    }
+}
+
+@media (max-width: 639px) {
+    aside.gc-composer,
+    #gcComposerAside {
+        border-radius: 10px 10px 0 0 !important;
+        max-height: calc(100vh - 16px);
+    }
+
+    #gcComposerAside #gcForm {
+        overflow: hidden;
+        padding: 6px !important;
+    }
+
+    #gcComposerAside .gc-recipient-row {
+        flex-wrap: wrap;
+        gap: 4px !important;
+        padding: 4px 6px !important;
+    }
+
+    #gcComposerAside .min-w-70 {
+        min-width: 54px !important;
+    }
+
+    #gcComposerAside .gc-chip-input {
+        min-width: 90px !important;
+        font-size: 14px;
+    }
+
+    #gcComposerAside #gcDropZone,
+    #gcComposerAside .gc-body-scroll-container {
+        flex: 1 1 auto !important;
+        min-height: 85px !important;
+        padding: 8px !important;
+        overflow-y: auto !important;
+    }
+
+    #gcComposerAside #gcCuerpo,
+    #gcComposerAside .gc-rich-editor {
+        min-height: 75px !important;
+        font-size: 14px;
+        overflow-y: visible !important;
+    }
+}

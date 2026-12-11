@@ -19,6 +19,7 @@
 <script src="../../../public/js/services/seleccion_sin_checks.js"></script>
 <script src="../../../public/js/services/tooltip.js"></script>
 <script src="../../../public/js/services/tabla/simple.js"></script>
+<script src="../../../public/js/services/tabla/ProductosTablaServices.js"></script>
 <script src="../../../public/js/services/ImageGalleryManager.js"></script>
 <script src="../../../public/js/services/color-picket.js"></script>
 <script src="../../../public/js/services/MenuSelectorCheck.js"></script>
@@ -44,6 +45,7 @@
 <script src="../../../public/js/services/FileUploadService.js"></script>
 <script src="../../../public/js/services/Recortador.js"></script>
 <script src="../../../public/js/services/buscador.productos.js"></script>
+
 
 <script src="../../../public/js/services/pages/EliminarService.js"></script>
 <script src="../../../public/js/services/pages/HabilitarService.js"></script>
@@ -90,3 +92,23 @@
 <script src="../../../public/js/services/mail.js"></script>
 <script src="../../../public/js/services/pin-input.js"></script>
 <script src="../../../public/js/services/resend-timer.js"></script>
+
+<script src="../../../public/js/services/correo/core.js"></script>
+<script src="../../../public/js/services/correo/events.js"></script>
+<script src="../../../public/js/services/correo/destinatarios.js"></script>
+<script src="../../../public/js/services/correo/toolbar.js"></script>
+<script src="../../../public/js/services/correo/utilidades.js"></script>
+<script src="../../../public/js/services/correo/contactos.js"></script>
+<script src="../../../public/js/services/correo/color.js"></script>
+<script src="../../../public/js/services/correo/adjuntos.js"></script>
+<script src="../../../public/js/services/correo/borradores.js"></script>
+
+<script src="../../../public/js/services/correo/lifecycle.js"></script>
+<script src="../../../public/js/services/correo/selection.js"></script>
+<script src="../../../public/js/services/correo/template.js"></script>
+<script src="../../../public/js/services/correo/window.js"></script>
+<script src="../../../public/js/services/correo/sugerencias.js"></script>
+<script src="../../../public/js/services/correo/enviar-correo.adjuntos.js"></script>
+<script src="../../../public/js/services/correo/enviar-correo.composer.js"></script>
+<script src="../../../public/js/services/correo/enviar-correo.service.js"></script>
+<script src="../../../public/js/services/correo/enviar-correo.utils.js"></script>

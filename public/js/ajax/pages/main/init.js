@@ -65,3 +65,24 @@ async function ObtenerPreferenciasAPI() {
     }
 }
 
+window.ObtenerContactosAPI = async function ObtenerContactosAPI() {
+    try {
+        const respuesta = await window.AjaxService.enviar(
+            '../../../src/controllers/php/controllers/contactos.php',
+            { accion: 'obtener_contactos' }
+        );
+
+        // Validamos el estándar { ok: true, data: [...] } de tu backend
+        if (respuesta && respuesta.ok) {
+            const contactos = Array.isArray(respuesta.data) ? respuesta.data : [];
+            window.ContactosCorreoCache = contactos;
+            return contactos;
+        }
+
+        console.warn("Aviso al cargar contactos:", respuesta?.mensaje || "Respuesta inválida");
+        return [];
+    } catch (error) {
+        console.error("Error al obtener contactos:", error);
+        return [];
+    }
+};

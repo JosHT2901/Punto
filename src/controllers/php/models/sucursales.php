@@ -1,5 +1,6 @@
 <?php 
-function Obtener_Sucursales(): array {
+function Obtener_Sucursales(): array
+{
     try {
         $sql = "SELECT 
                     ID, 
@@ -19,16 +20,13 @@ function Obtener_Sucursales(): array {
                     fecha_creacion, 
                     ultima_modificacion 
                 FROM sucursales 
+                WHERE activo = 1
                 ORDER BY nombre ASC";
 
-        // Delegamos la ejecución a nuestro helper robusto Consultar_PDO
         $sucursales = Consultar_PDO($sql);
 
-        // Verificamos que el resultado sea un arreglo válido
         return is_array($sucursales) ? $sucursales : [];
-
     } catch (Throwable $e) {
-        // Registramos el error internamente y retornamos un array vacío para no romper la interfaz
         error_log("Error crítico al obtener sucursales: " . $e->getMessage());
         return [];
     }

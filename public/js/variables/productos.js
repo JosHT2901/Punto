@@ -45,3 +45,82 @@ window.botonesToolbarConfig = [{
 }
 
 ];
+
+window.filtrosConfiguracionProductos = [
+    {
+        id: 'f-estado',
+        texto: 'Estado',
+        opciones: [
+            {
+                id: 'activo',
+                texto: 'Activos'
+            },
+            {
+                id: 'inactivo',
+                texto: 'Inactivos'
+            }
+        ],
+        config: {
+            multiple: false,
+            buscador: false
+        }
+    },
+    {
+        id: 'f-existencias',
+        texto: 'Existencias',
+        opciones: [
+            {
+                id: 'disponible',
+                texto: 'Disponible para venta'
+            },
+            {
+                id: 'agotado',
+                texto: 'Agotado'
+            }
+        ],
+        config: {
+            multiple: false,
+            buscador: false
+        }
+    },
+    {
+        id: 'f-rango-precio',
+        texto: 'Rango de precios',
+        opciones: [
+            {
+                id: '0-100',
+                texto: '$0 - $100'
+            },
+            {
+                id: '100-300',
+                texto: '$100 - $300'
+            },
+            {
+                id: '300+',
+                texto: '$300 o más'
+            }
+        ],
+        config: {
+            multiple: false,
+            buscador: false
+        }
+    },
+    {
+        id: 'f-categoria',
+        texto: 'Categoría',
+        opciones: [], // Se llenará dinámicamente con el catálogo de categorías
+        config: {
+            multiple: true,
+            buscador: true
+        }
+    },
+    {
+        id: 'f-marca',
+        texto: 'Marca',
+        opciones: [], // Se llenará dinámicamente con el catálogo de marcas
+        config: {
+            multiple: true,
+            buscador: true
+        }
+    }
+];

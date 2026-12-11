@@ -1,0 +1,117 @@
+.gc-sugerencias-flotante,
+.gc-sugerencias-flotante * {
+    box-sizing: border-box;
+}
+
+.gc-sugerencias-flotante {
+    position: fixed;
+    z-index: 1250;
+    width: min(380px, calc(100vw - 24px));
+    max-height: 290px;
+    overflow-y: auto;
+    overflow-x: hidden;
+    display: none;
+    flex-direction: column;
+    gap: 4px;
+    padding: 6px;
+    background: #ffffff;
+    border: 1px solid rgba(15, 23, 42, 0.14);
+    border-radius: 14px;
+    box-shadow:
+        0 20px 38px -10px rgba(15, 23, 42, 0.24),
+        0 4px 12px -2px rgba(15, 23, 42, 0.08);
+}
+
+.gc-sugerencias-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 4px 8px 6px;
+    border-bottom: 1px solid #f1f5f9;
+    margin-bottom: 2px;
+    font-size: 0.68rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: #64748b;
+}
+
+.gc-sugerencia-item {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    padding: 8px 10px;
+    border: 1px solid transparent;
+    border-radius: 10px;
+    background: transparent;
+    cursor: pointer;
+    text-align: left;
+    transition: background-color 0.12s ease, border-color 0.12s ease;
+}
+
+.gc-sugerencia-item:hover,
+.gc-sugerencia-item.is-active {
+    background: #eff6ff;
+    border-color: #bfdbfe;
+}
+
+.gc-sugerencia-avatar {
+    width: 34px;
+    height: 34px;
+    border-radius: 999px;
+    background: #e2e8f0;
+    color: #1e293b;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 0.82rem;
+    font-weight: 700;
+    flex-shrink: 0;
+}
+
+.gc-sugerencia-item.is-active .gc-sugerencia-avatar,
+.gc-sugerencia-item:hover .gc-sugerencia-avatar {
+    background: #2563eb;
+    color: #ffffff;
+}
+
+.gc-sugerencia-info {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    flex: 1;
+    gap: 2px;
+}
+
+.gc-sugerencia-nombre {
+    font-size: 0.84rem;
+    font-weight: 600;
+    color: #0f172a;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.gc-sugerencia-email {
+    font-size: 0.75rem;
+    color: #475569;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.gc-sugerencia-badge {
+    font-size: 0.68rem;
+    font-weight: 600;
+    padding: 2px 7px;
+    border-radius: 999px;
+    background: #f1f5f9;
+    color: #334155;
+    flex-shrink: 0;
+}
+
+.gc-sugerencia-badge.is-usuario {
+    background: #dbeafe;
+    color: #1d4ed8;
+}

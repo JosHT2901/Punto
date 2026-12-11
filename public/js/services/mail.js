@@ -1,5 +1,5 @@
 window.EmailService = (function (AjaxService) {
-    const URL_DEFAULT = '../../../src/controllers/php/controllers/email.php';
+    const URL_DEFAULT = '../../../src/controllers/php/controllers/mail.php';
 
     const enviar = async (config = {}) => {
         const payload = {
