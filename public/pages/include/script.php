@@ -112,3 +112,4 @@
 <script src="../../../public/js/services/correo/enviar-correo.composer.js"></script>
 <script src="../../../public/js/services/correo/enviar-correo.service.js"></script>
 <script src="../../../public/js/services/correo/enviar-correo.utils.js"></script>
+<script src="../../../public/js/services/correo/ionos.js"></script>

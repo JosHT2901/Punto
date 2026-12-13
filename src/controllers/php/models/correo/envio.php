@@ -3,6 +3,145 @@
 use PHPMailer\PHPMailer\PHPMailer;
 use PHPMailer\PHPMailer\Exception;
 
+function Correo_EliminarCarpetaBorrador(int $borradorId, int $usuarioId = 0): void
+{
+    if ($borradorId <= 0) {
+        return;
+    }
+
+    // Ajusta esta ruta base según la ubicación real de tus carpetas de borradores.
+    $baseCandidata = CORREO_DIR_BASE . '/../../../../storage/borradores';
+    $baseReal = realpath($baseCandidata);
+    if ($baseReal === false || !is_dir($baseReal)) {
+        return;
+    }
+
+    $rutasPosibles = [
+        $baseReal . DIRECTORY_SEPARATOR . $borradorId,
+    ];
+    if ($usuarioId > 0) {
+        $rutasPosibles[] = $baseReal . DIRECTORY_SEPARATOR . $usuarioId . DIRECTORY_SEPARATOR . $borradorId;
+    }
+
+    $prefijo = rtrim($baseReal, DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR;
+
+    foreach ($rutasPosibles as $rutaObjetivo) {
+        $targetReal = realpath($rutaObjetivo);
+        if ($targetReal === false || !is_dir($targetReal)) {
+            continue;
+        }
+
+        if (strpos($targetReal . DIRECTORY_SEPARATOR, $prefijo) !== 0 || $targetReal === $baseReal) {
+            error_log('[Correo] Ruta de borrador fuera de base permitida: ' . $targetReal);
+            continue;
+        }
+
+        try {
+            $iterator = new RecursiveIteratorIterator(
+                new RecursiveDirectoryIterator($targetReal, FilesystemIterator::SKIP_DOTS),
+                RecursiveIteratorIterator::CHILD_FIRST
+            );
+
+            foreach ($iterator as $item) {
+                $path = $item->getPathname();
+                if ($item->isLink() || $item->isFile()) {
+                    @unlink($path);
+                } elseif ($item->isDir()) {
+                    @rmdir($path);
+                }
+            }
+
+            @rmdir($targetReal);
+        } catch (Throwable $e) {
+            error_log('[Correo] No se pudo eliminar carpeta de borrador ' . $targetReal . ': ' . $e->getMessage());
+        }
+    }
+}
+
+function Correo_GuardarEnImapEnviados(PHPMailer $mail, array $smtpConfig): void
+{
+    if (!function_exists('imap_open') || !function_exists('imap_append')) {
+        error_log('[Correo IMAP] La extensión php-imap no está habilitada en el servidor.');
+        return;
+    }
+
+    $mimeMensaje = $mail->getSentMIMEMessage();
+    if (!is_string($mimeMensaje) || $mimeMensaje === '') {
+        error_log('[Correo IMAP] No se pudo obtener el mensaje MIME enviado desde PHPMailer.');
+        return;
+    }
+
+    // Normaliza saltos de línea a CRLF según RFC 3501.
+    $mimeCrlf = preg_replace("/\r\n|\r|\n/", "\r\n", $mimeMensaje);
+
+    $usuario = (string) ($smtpConfig['username'] ?? '');
+    $passwordRaw = (string) ($smtpConfig['password'] ?? '');
+    $password = function_exists('Descifrar_Payload')
+        ? Descifrar_Payload($passwordRaw)
+        : $passwordRaw;
+
+    $imapHost = (string) ($smtpConfig['imap_host'] ?? $smtpConfig['host'] ?? 'imap.ionos.mx');
+    $imapPort = (int) ($smtpConfig['imap_port'] ?? 993);
+    $imapFlags = (string) ($smtpConfig['imap_flags'] ?? '/imap/ssl');
+
+    $buzonRaiz = sprintf('{%s:%d%s}', $imapHost, $imapPort, $imapFlags);
+
+    $conexion = @imap_open($buzonRaiz, $usuario, $password, OP_HALFOPEN);
+    if ($conexion === false) {
+        error_log('[Correo IMAP] Error al conectar a IMAP: ' . imap_last_error());
+        return;
+    }
+
+    try {
+        $candidatas = [];
+        if (!empty($smtpConfig['imap_sent_folder'])) {
+            $candidatas[] = (string) $smtpConfig['imap_sent_folder'];
+        }
+        $candidatas = array_merge($candidatas, ['Sent', 'Enviados', 'Sent Messages', 'Sent Items']);
+
+        $buzonesExistentes = @imap_getmailboxes($conexion, $buzonRaiz, '*');
+        $nombresDisponibles = [];
+        if (is_array($buzonesExistentes)) {
+            foreach ($buzonesExistentes as $buzon) {
+                if (!empty($buzon->name)) {
+                    $nombresDisponibles[] = $buzon->name;
+                }
+            }
+        }
+
+        $carpetaDestino = null;
+        foreach ($candidatas as $nombreCarpeta) {
+            $rutaCompleta = $buzonRaiz . $nombreCarpeta;
+            if (in_array($rutaCompleta, $nombresDisponibles, true)) {
+                $carpetaDestino = $rutaCompleta;
+                break;
+            }
+        }
+
+        if ($carpetaDestino === null) {
+            foreach ($nombresDisponibles as $nombreDisponible) {
+                if (preg_match('/\b(sent|enviados)\b/i', $nombreDisponible)) {
+                    $carpetaDestino = $nombreDisponible;
+                    break;
+                }
+            }
+        }
+
+        if ($carpetaDestino === null) {
+            $carpetaDestino = $buzonRaiz . ($candidatas[0] ?? 'Sent');
+        }
+
+        $guardado = @imap_append($conexion, $carpetaDestino, $mimeCrlf, '\\Seen');
+        if ($guardado === false) {
+            error_log('[Correo IMAP] No se pudo anexar a ' . $carpetaDestino . ': ' . imap_last_error());
+        }
+    } catch (Throwable $e) {
+        error_log('[Correo IMAP] Excepción al guardar en enviados: ' . $e->getMessage());
+    } finally {
+        @imap_close($conexion);
+    }
+}
+
 function Enviar_Correo_General($data)
 {
     if (!is_array($data)) {
@@ -222,6 +361,12 @@ function Enviar_Correo_General($data)
 
         $mail->send();
 
+        try {
+            Correo_GuardarEnImapEnviados($mail, $smtpConfig);
+        } catch (Throwable $imapErr) {
+            error_log('[Enviar_Correo_General] Error guardando en IMAP Enviados: ' . $imapErr->getMessage());
+        }
+
         $listaEmails = array_column($destinatariosValidos, 'email');
         $correoEnviadoId = 0;
 
@@ -245,6 +390,10 @@ function Enviar_Correo_General($data)
             ]);
         } catch (Throwable $dbErr) {
             error_log('[Enviar_Correo_General] Error guardando historial en BD: ' . $dbErr->getMessage());
+        }
+
+        if ($borradorId > 0) {
+            Correo_EliminarCarpetaBorrador($borradorId, $usuarioId);
         }
 
         $limpiarTemporales();

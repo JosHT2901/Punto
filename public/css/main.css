@@ -31,6 +31,13 @@
 @import url("./components/correo/chips.css");
 @import url("./components/correo/imagenes.css");
 @import url("./components/correo/paneles.css");
+
+@import url("./components/correo/adjuntos.css");
+@import url("./components/correo/bandeja.css");
+@import url("./components/correo/base.css");
+@import url("./components/correo/controles.css");
+@import url("./components/correo/responsive.css");
+
 @import url("./components/sugerencias.css");
 @import url("./api/intlTelInput.css");
 @import url("./components/ProductosTablaServices.css");

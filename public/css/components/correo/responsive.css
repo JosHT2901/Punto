@@ -1,0 +1,47 @@
+/* =============================================
+   CORREO · 5/5 · Responsive
+   Cargar SIEMPRE el último para que gane sobre el resto de reglas.
+   ============================================= */
+
+   @media (max-width: 768px) {
+    .gc-sidebar-google {
+        width: 64px;
+    }
+
+    .gc-nav-label,
+    .gc-compose-label {
+        display: none;
+    }
+
+    .btn.gc-compose-google {
+        padding: 16px;
+        border-radius: 16px;
+    }
+
+    .gc-nav-item {
+        justify-content: center;
+        padding: 0 8px;
+        border-radius: 16px;
+    }
+
+    .gc-nav-item > span:last-child:not(.gc-nav-contador) {
+        display: none;
+    }
+
+    .gc-fila-lista {
+        grid-template-columns: minmax(0, 1fr) auto;
+        gap: 8px;
+        padding: 8px 10px;
+    }
+
+    .gc-fila-lista .gc-avatar,
+    .gc-fila-lista .gc-remitente-col {
+        display: none;
+    }
+
+    #contenedor-tarjetas.gc-vista-tarjetas {
+        grid-template-columns: 1fr;
+        padding: 10px;
+        gap: 10px;
+    }
+}

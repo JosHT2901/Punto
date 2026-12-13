@@ -1,16 +1,16 @@
 <?php
 /**
- * Controlador de Envío de Correo
+ * Controlador de Correo
  * Centraliza y enruta las peticiones AJAX de manera segura.
  */
 
-// Evitar salidas accidentales antes de tiempo
 declare(strict_types=1);
 
 header('Content-Type: application/json; charset=UTF-8');
 
 require_once __DIR__ . '/../main/controller.php';
-require_once __DIR__ . '/../models/correo/correo.php';
+require_once __DIR__ . '/../models/correo.php';
+require_once __DIR__ . '/../services/IonosSyncService.php'; // ajusta la ruta al archivo de funciones IMAP
 
 /** Respuesta JSON uniforme para errores propios de este controlador. */
 function Correo_ResponderError(string $mensaje, int $codigo): void
@@ -31,7 +31,6 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') {
 }
 
 // Si el cuerpo supera post_max_size, PHP deja $_POST y $_FILES vacíos sin avisar.
-// Se detecta aquí para devolver un mensaje claro en lugar de "acción no válida".
 $tamanoPeticion = (int) ($_SERVER['CONTENT_LENGTH'] ?? 0);
 if ($tamanoPeticion > 0 && empty($_POST) && empty($_FILES)) {
     error_log('[Correo] Petición descartada por PHP: CONTENT_LENGTH=' . $tamanoPeticion
@@ -55,6 +54,10 @@ if ($accion !== '' && !isset($_POST['accion'])) {
 // Mapeo de acciones permitidas
 $accionesPermitidas = [
     'enviar_correo_general' => 'Enviar_Correo_General',
+    'sincronizar_ionos'     => 'Correo_Ionos_Sincronizar',
+    'sincronizar'           => 'Correo_Ionos_Sincronizar',
+    'listar_ionos'          => 'Correo_Ionos_Listar',
+    'listar_correos'        => 'Correo_Ionos_Listar',
 ];
 
 // Ejecutar el despachador central

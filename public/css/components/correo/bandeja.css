@@ -1,0 +1,690 @@
+/* =============================================
+   CORREO · 2/5 · Bandeja
+   Filtros rápidos, selector de vista, tarjetas, lista,
+   adjuntos en lista, leído / no leído, selección de filas, estados y scroll
+   ============================================= */
+
+/* ---------- Barra superior de la bandeja ---------- */
+#contenedor-contador .rounded-8 {
+    font-size: 12px;
+}
+
+/* ---------- Filtros rápidos y selector de vista (mismo estilo de "píldora") ---------- */
+.gc-filtros-rapidos {
+    display: inline-flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+.gc-filtro-chip,
+#boton-vista-lista,
+#boton-vista-tarjetas {
+    box-sizing: border-box;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    height: 28px;
+    padding: 0 12px;
+    max-width: 100%;
+    border-radius: 999px;
+    font-size: 0.8rem;
+    font-weight: 600;
+    line-height: 1;
+    white-space: nowrap;
+    border: 1px solid #e2e8f0;
+    background-color: #ffffff;
+    color: #475569;
+    transition: all 0.15s ease;
+}
+
+.gc-filtro-chip {
+    cursor: pointer;
+}
+
+.gc-filtro-chip:hover,
+#boton-vista-lista:hover,
+#boton-vista-tarjetas:hover {
+    background-color: #f1f5f9;
+    border-color: #cbd5e1;
+    color: #0f172a;
+}
+
+/* El estado activo va después del hover para ganarle cuando coinciden */
+.gc-filtro-chip.is-active,
+#boton-vista-lista.activo,
+#boton-vista-tarjetas.activo {
+    background: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%);
+    border-color: #1d4ed8;
+    color: #ffffff;
+    box-shadow: 0 3px 8px rgba(37, 99, 235, 0.24);
+}
+
+.gc-vista-toggle {
+    display: inline-flex;
+    align-items: center;
+    flex-shrink: 0;
+    padding: 2px;
+    border: 1px solid var(--gc-borde);
+    border-radius: 999px;
+    gap: 2px;
+}
+
+.gc-vista-toggle .btn {
+    border-radius: 999px !important;
+}
+
+/* Corrección: antes el icono quedaba oscuro (#001d35) sobre el fondo azul del botón activo */
+.gc-vista-toggle .btn.activo i {
+    color: #ffffff;
+}
+
+/* ---------- Vista de tarjetas (rediseño moderno) ---------- */
+#contenedor-tarjetas.gc-vista-tarjetas {
+    display: grid !important;
+    grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+    gap: 16px;
+    padding: 16px;
+    align-content: start;
+    overflow-x: hidden !important;
+    background-color: #f8fafc;
+}
+
+.gc-fila-tarjeta {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 15px 16px 14px;
+    min-height: 142px;
+    height: auto !important;
+    max-height: none !important;
+    width: 100%;
+    background-color: #ffffff;
+    border: 1px solid #e2e8f0;
+    border-top: 3px solid transparent;
+    border-radius: 14px;
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04), 0 4px 12px rgba(15, 23, 42, 0.03);
+    box-sizing: border-box;
+    cursor: pointer;
+    overflow: hidden;
+    transition: background-color 0.16s ease, border-color 0.16s ease, box-shadow 0.2s ease, transform 0.16s ease;
+}
+
+.gc-fila-tarjeta:hover {
+    background-color: #ffffff !important;
+    border-color: #cbd5e1;
+    border-top-color: #93c5fd;
+    box-shadow: 0 10px 24px rgba(15, 23, 42, 0.08), 0 2px 6px rgba(37, 99, 235, 0.06);
+    transform: translateY(-2px);
+}
+
+/* Cabecera de tarjeta: remitente y fecha */
+.gc-tarjeta-cabecera {
+    min-width: 0;
+    width: 100%;
+    padding-bottom: 10px;
+    border-bottom: 1px solid #f1f5f9;
+}
+
+.gc-tarjeta-remitente-wrap {
+    min-width: 0;
+    flex: 1;
+    overflow: hidden;
+}
+
+.gc-tarjeta-fecha-wrap {
+    flex-shrink: 0;
+    white-space: nowrap;
+}
+
+.gc-tarjeta-cuerpo {
+    min-width: 0;
+    width: 100%;
+    overflow: hidden;
+}
+
+.gc-fila-tarjeta .gc-remitente-col {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 0.84rem;
+    letter-spacing: -0.01em;
+    color: #334155;
+}
+
+/* Cuerpo de tarjeta: asunto y extracto */
+.gc-fila-tarjeta .gc-asunto-texto {
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    white-space: normal;
+    font-size: 0.92rem;
+    font-weight: 600;
+    line-height: 1.38;
+    letter-spacing: -0.01em;
+    color: #0f172a;
+}
+
+.gc-fila-tarjeta .gc-snippet-texto {
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    white-space: normal;
+    margin-top: 6px !important;
+    font-size: 0.79rem;
+    line-height: 1.45;
+    color: #64748b;
+}
+
+/* Estado NO LEÍDO en tarjeta */
+.gc-fila-tarjeta.gc-no-leido {
+    background-color: #ffffff;
+    border-color: #bfdbfe;
+    border-top-color: #2563eb;
+    box-shadow: 0 2px 8px rgba(37, 99, 235, 0.07), 0 1px 2px rgba(15, 23, 42, 0.04);
+}
+
+.gc-fila-tarjeta.gc-no-leido:hover {
+    border-color: #93c5fd;
+    border-top-color: #1d4ed8;
+    box-shadow: 0 12px 26px rgba(37, 99, 235, 0.12);
+}
+
+.gc-fila-tarjeta.gc-no-leido .gc-remitente-col,
+.gc-fila-tarjeta.gc-no-leido .gc-asunto-texto {
+    font-weight: 700;
+    color: #0f172a;
+}
+
+/* Estado LEÍDO en tarjeta */
+.gc-fila-tarjeta.gc-leido {
+    background-color: #fcfcfd;
+    border-color: #e2e8f0;
+    opacity: 0.96;
+}
+
+.gc-fila-tarjeta.gc-leido .gc-asunto-texto {
+    font-weight: 500;
+    color: #334155;
+}
+
+/* Chips de adjuntos dentro de tarjeta */
+.gc-fila-tarjeta .gc-adjuntos-lista {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 10px;
+    padding-top: 10px;
+    border-top: 1px dashed #e2e8f0;
+}
+
+/* ---------- Vista de lista ---------- */
+#contenedor-tarjetas.gc-vista-lista {
+    display: flex !important;
+    flex-direction: column !important;
+    gap: 0;
+    padding: 0 4px 12px;
+    overflow-x: hidden !important;
+    background: var(--gc-superficie);
+}
+
+.gc-fila-lista {
+    position: relative;
+    z-index: 0;
+    display: grid !important;
+    grid-template-columns: minmax(170px, 240px) minmax(0, 1fr) auto;
+    align-items: start;
+    gap: 12px;
+    padding: 10px 12px;
+    height: auto !important;
+    min-height: 46px;
+    max-height: none !important;
+    width: 100%;
+    border: 0;
+    border-bottom: 1px solid var(--gc-borde);
+    border-radius: 0;
+    box-sizing: border-box;
+    overflow: visible !important;
+    transition: background-color 0.12s ease, box-shadow 0.12s ease;
+}
+
+.gc-fila-lista.gc-con-adjuntos {
+    min-height: 72px;
+    padding-bottom: 11px;
+}
+
+.gc-fila-lista:last-child {
+    border-bottom: 0;
+}
+
+.gc-fila-lista:hover {
+    background-color: var(--gc-hover-fila) !important;
+    box-shadow: inset 1px 0 0 #dadce0, inset -1px 0 0 #dadce0, 0 1px 2px rgba(60, 64, 67, 0.3), 0 1px 3px 1px rgba(60, 64, 67, 0.15);
+    z-index: 2;
+}
+
+.gc-fila-correo,
+.gc-fila-correo > div {
+    min-width: 0;
+    max-width: 100%;
+}
+
+.gc-lista-izq,
+.gc-lista-der {
+    min-width: 0;
+    max-width: 100%;
+    overflow: hidden;
+}
+
+.gc-lista-cuerpo {
+    min-width: 0;
+    max-width: 100%;
+    display: flex !important;
+    flex-direction: column !important;
+    justify-content: flex-start;
+    gap: 6px;
+    height: auto !important;
+    min-height: 0 !important;
+    max-height: none !important;
+    overflow: visible !important;
+    color: var(--gc-texto);
+}
+
+.gc-lista-izq {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 28px;
+}
+
+.gc-remitente-col {
+    flex: 1;
+    min-width: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.gc-lista-cuerpo-principal {
+    min-width: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    line-height: 24px;
+}
+
+.gc-lista-adjuntos-abajo {
+    display: flex !important;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px;
+    padding-bottom: 2px;
+    min-height: 24px;
+    height: auto !important;
+    max-height: none !important;
+    overflow: visible !important;
+}
+
+.gc-asunto-texto,
+.gc-snippet-texto {
+    white-space: nowrap;
+}
+
+.gc-snippet-texto {
+    color: var(--gc-texto-sec);
+    font-weight: 400;
+}
+
+.gc-lista-der {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 8px;
+    flex-shrink: 0;
+    min-height: 28px;
+}
+
+/* ---------- Indicador de adjuntos en vista de lista (estilo píldora limpia) ---------- */
+.gc-adjunto-badge-lista {
+    display: inline-flex !important;
+    align-items: center;
+    gap: 5px;
+    height: 22px;
+    padding: 0 8px 0 6px;
+    border-radius: 7px;
+    background-color: #f8fafc;
+    border: 1px solid #e2e8f0;
+    color: #334155;
+    font-size: 0.7rem;
+    font-weight: 600;
+    line-height: 1;
+    white-space: nowrap;
+    transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+    cursor: default;
+    user-select: none;
+}
+
+.gc-adjunto-badge-lista:hover {
+    background-color: #f1f5f9;
+    border-color: #cbd5e1;
+    color: #0f172a;
+}
+
+.gc-adjunto-badge-lista i {
+    font-size: 0.84rem;
+    flex-shrink: 0;
+}
+
+.gc-adjunto-badge-ext {
+    display: inline-flex;
+    align-items: center;
+    line-height: 1;
+    font-size: 0.68rem;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+}
+
+.gc-adjunto-badge-count {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 1px 5px;
+    border-radius: 999px;
+    font-size: 0.62rem;
+    font-weight: 700;
+    line-height: 1.1;
+    background-color: rgba(15, 23, 42, 0.08);
+    color: currentColor;
+}
+
+/* Adjuntos genéricos / sin extensión */
+.gc-adjunto-badge-lista--adj {
+    background-color: #f1f5f9;
+    border-color: #cbd5e1;
+    color: #334155;
+}
+.gc-adjunto-badge-lista--adj:hover {
+    background-color: #e2e8f0;
+    border-color: #94a3b8;
+}
+
+/* PDF */
+.gc-adjunto-badge-lista--pdf {
+    background-color: #fef2f2;
+    border-color: #fecaca;
+    color: #b91c1c;
+}
+.gc-adjunto-badge-lista--pdf:hover {
+    background-color: #fee2e2;
+    border-color: #fca5a5;
+}
+
+/* Imágenes */
+.gc-adjunto-badge-lista--img {
+    background-color: #eff6ff;
+    border-color: #bfdbfe;
+    color: #1d4ed8;
+}
+.gc-adjunto-badge-lista--img:hover {
+    background-color: #dbeafe;
+    border-color: #93c5fd;
+}
+
+/* Hojas de cálculo / CSV */
+.gc-adjunto-badge-lista--xls {
+    background-color: #ecfdf5;
+    border-color: #a7f3d0;
+    color: #047857;
+}
+.gc-adjunto-badge-lista--xls:hover {
+    background-color: #d1fae5;
+    border-color: #6ee7b7;
+}
+
+/* Documentos / Texto */
+.gc-adjunto-badge-lista--doc {
+    background-color: #f5f3ff;
+    border-color: #ddd6fe;
+    color: #6d28d9;
+}
+.gc-adjunto-badge-lista--doc:hover {
+    background-color: #ede9fe;
+    border-color: #c4b5fd;
+}
+
+/* Comprimidos / ZIP */
+.gc-adjunto-badge-lista--zip {
+    background-color: #fffbeb;
+    border-color: #fde68a;
+    color: #b45309;
+}
+.gc-adjunto-badge-lista--zip:hover {
+    background-color: #fef3c7;
+    border-color: #fcd34d;
+}
+
+.gc-fecha-col {
+    min-width: 58px;
+    text-align: right;
+    color: var(--gc-texto-sec);
+    font-weight: 400;
+    white-space: nowrap;
+    font-size: 12px;
+}
+
+.gc-avatar {
+    font-size: 13px;
+    user-select: none;
+    border-radius: 50%;
+    background-color: #e8f0fe;
+    color: var(--gc-azul);
+    font-weight: 600;
+}
+
+/* ---------- Leídos / No leídos ---------- */
+.gc-punto-no-leido {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background-color: var(--gc-azul-google);
+    display: inline-block;
+    vertical-align: middle;
+    margin-right: 4px;
+    flex-shrink: 0;
+}
+
+.gc-no-leido {
+    background-color: var(--gc-superficie);
+    font-weight: 700;
+}
+
+.gc-no-leido .gc-asunto-texto,
+.gc-no-leido .gc-remitente-col,
+.gc-no-leido .gc-fecha-col {
+    font-weight: 700;
+    color: var(--gc-texto);
+}
+
+.gc-leido {
+    background-color: var(--gc-leido);
+    font-weight: 400;
+}
+
+.gc-leido .gc-asunto-texto,
+.gc-leido .gc-remitente-col {
+    font-weight: 400;
+    color: #3c4043;
+}
+
+/* ---------- Selección de filas, checkboxes y botones ---------- */
+.gc-seleccion-todos-wrap {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 12px;
+    border-radius: 10px;
+    background: linear-gradient(180deg, #ffffff 0%, #f8fafc 100%);
+    border: 1px solid #cbd5e1;
+    color: #334155;
+    font-weight: 600;
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.05);
+    transition: all 0.16s ease;
+}
+
+.gc-seleccion-todos-wrap:hover {
+    background: linear-gradient(180deg, #f8fafc 0%, #f1f5f9 100%);
+    border-color: #94a3b8;
+    color: #0f172a;
+    transform: translateY(-1px);
+}
+
+.gc-seleccion-todos-wrap--activa {
+    background: linear-gradient(135deg, #eff6ff 0%, #dbeafe 100%);
+    border-color: #60a5fa;
+    color: #1d4ed8;
+    box-shadow: 0 3px 10px rgba(37, 99, 235, 0.14);
+}
+
+.gc-check-correo,
+.gc-check-maestro {
+    width: 17px;
+    height: 17px;
+    border-radius: 5px;
+    border: 1.5px solid #94a3b8;
+    background-color: #ffffff;
+    cursor: pointer;
+    transition: all 0.15s ease;
+}
+
+.gc-check-correo:hover,
+.gc-check-maestro:hover {
+    border-color: #2563eb;
+    box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
+}
+
+.gc-check-correo:checked,
+.gc-check-maestro:checked,
+.gc-check-maestro:indeterminate {
+    background-color: #2563eb;
+    border-color: #2563eb;
+    box-shadow: 0 2px 6px rgba(37, 99, 235, 0.28);
+}
+
+.gc-fila-seleccionada {
+    background: linear-gradient(90deg, rgba(37, 99, 235, 0.11) 0%, rgba(59, 130, 246, 0.05) 100%) !important;
+    border-color: rgba(37, 99, 235, 0.45) !important;
+}
+
+.gc-fila-lista.gc-fila-seleccionada {
+    box-shadow: inset 4px 0 0 #2563eb, 0 2px 8px rgba(37, 99, 235, 0.08);
+}
+
+.gc-fila-tarjeta.gc-fila-seleccionada {
+    background-color: #eff6ff !important;
+    border-color: #3b82f6 !important;
+    border-top-color: #2563eb !important;
+    box-shadow: 0 8px 20px rgba(37, 99, 235, 0.14);
+    transform: translateY(-1px);
+}
+
+#barra-seleccion {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    padding: 8px 12px;
+    border-radius: 12px;
+    background: linear-gradient(135deg, #eff6ff 0%, #f8fafc 100%);
+    border: 1px solid #bfdbfe;
+    box-shadow: 0 4px 12px rgba(37, 99, 235, 0.08);
+}
+
+#contador-seleccion {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 24px;
+    height: 24px;
+    padding: 0 7px;
+    border-radius: 999px;
+    background: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%);
+    color: #ffffff;
+    font-size: 0.78rem;
+    font-weight: 700;
+    box-shadow: 0 2px 6px rgba(37, 99, 235, 0.3);
+}
+
+.gc-btn-accion {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    border-radius: 10px;
+    font-weight: 600;
+    font-size: 0.82rem;
+    padding: 6px 12px;
+    border: 1px solid #cbd5e1;
+    background: linear-gradient(180deg, #ffffff 0%, #f8fafc 100%);
+    color: #1e293b;
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.05);
+    transition: all 0.16s ease;
+}
+
+.gc-btn-accion:hover:not(:disabled) {
+    background: linear-gradient(180deg, #f8fafc 0%, #f1f5f9 100%);
+    border-color: #94a3b8;
+    color: #0f172a;
+    transform: translateY(-1px);
+    box-shadow: 0 4px 10px rgba(15, 23, 42, 0.08);
+}
+
+.gc-btn-destacar {
+    transition: transform 0.15s ease, background-color 0.15s ease;
+}
+
+.gc-btn-destacar:hover {
+    transform: scale(1.15);
+    background-color: rgba(245, 158, 11, 0.12) !important;
+}
+
+/* ---------- Estado vacío / error ---------- */
+.gc-estado-vacio {
+    margin: auto;
+    max-width: 420px;
+}
+
+/* ---------- Scroll discreto ---------- */
+#contenedor-tarjetas,
+#contenedor-filtros,
+#gc-visor-cuerpo-scroll {
+    scrollbar-width: thin;
+    scrollbar-color: #c4c7c5 transparent;
+}
+
+#contenedor-tarjetas::-webkit-scrollbar,
+#contenedor-filtros::-webkit-scrollbar,
+#gc-visor-cuerpo-scroll::-webkit-scrollbar {
+    width: 10px;
+}
+
+#contenedor-tarjetas::-webkit-scrollbar-thumb,
+#contenedor-filtros::-webkit-scrollbar-thumb,
+#gc-visor-cuerpo-scroll::-webkit-scrollbar-thumb {
+    background-color: #c4c7c5;
+    border-radius: 10px;
+    border: 2px solid transparent;
+    background-clip: content-box;
+}
+
+#contenedor-tarjetas::-webkit-scrollbar-thumb:hover,
+#contenedor-filtros::-webkit-scrollbar-thumb:hover,
+#gc-visor-cuerpo-scroll::-webkit-scrollbar-thumb:hover {
+    background-color: #9aa0a6;
+    background-clip: content-box;
+}

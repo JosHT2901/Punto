@@ -1,0 +1,250 @@
+/* =============================================
+   CORREO · Estilo tipo Google (Gmail)
+   1/5 · Base: variables, shell, barra lateral, buscador, superficie
+
+   Orden de carga (importa por la cascada):
+   correo-base → correo-bandeja → correo-controles → correo-adjuntos → correo-responsive
+   ============================================= */
+
+   :root {
+    --gc-fondo: #f6f8fc;
+    --gc-superficie: #ffffff;
+    --gc-texto: #1f1f1f;
+    --gc-texto-sec: #5f6368;
+    --gc-borde: #e8eaed;
+    --gc-borde-tarjeta: #dfe3e8;
+    --gc-hover: #eaebef;
+    --gc-hover-fila: #f2f6fc;
+    --gc-azul: #0b57d0;
+    --gc-azul-google: #1a73e8;
+    --gc-azul-suave: #d3e3fd;
+    --gc-azul-seleccion: #c2e7ff;
+    --gc-leido: #f8fafd;
+    --gc-sombra-1: 0 1px 2px rgba(60, 64, 67, 0.3), 0 1px 3px 1px rgba(60, 64, 67, 0.15);
+    --gc-sombra-2: 0 1px 3px rgba(60, 64, 67, 0.3), 0 4px 8px 3px rgba(60, 64, 67, 0.15);
+    --gc-sombra-tarjeta: 0 1px 3px rgba(15, 23, 42, 0.06), 0 1px 2px rgba(15, 23, 42, 0.04);
+    --gc-sombra-tarjeta-hover: 0 8px 20px rgba(15, 23, 42, 0.09), 0 2px 6px rgba(26, 115, 232, 0.08);
+}
+
+.gc-gmail-shell {
+    background-color: var(--gc-fondo);
+    font-family: 'Google Sans', 'Roboto', 'Segoe UI', system-ui, -apple-system, sans-serif;
+    color: var(--gc-texto);
+}
+
+/* ---------- Barra lateral ---------- */
+.gc-sidebar-google {
+    width: 242px;
+    flex-shrink: 0;
+}
+
+.btn.gc-compose-google {
+    align-self: flex-start;
+    border: 0;
+    border-radius: 16px;
+    padding: 16px 24px;
+    font-size: 14px;
+    letter-spacing: 0.1px;
+    background-color: #c2e7ff;
+    color: #001d35;
+    box-shadow: var(--gc-sombra-1);
+    transition: box-shadow 0.2s ease, background-color 0.2s ease;
+}
+
+.btn.gc-compose-google:hover {
+    background-color: #b3dcf7;
+    color: #001d35;
+    box-shadow: var(--gc-sombra-2);
+}
+
+.btn.gc-compose-google:active {
+    box-shadow: var(--gc-sombra-1);
+}
+
+.gc-nav-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    min-height: 36px;
+    padding: 4px 12px 4px 18px;
+    margin-bottom: 2px;
+    border: 0;
+    border-radius: 0 18px 18px 0;
+    background: transparent;
+    color: var(--gc-texto);
+    font-size: 14px;
+    font-weight: 500;
+    text-align: left;
+    text-decoration: none;
+    width: 100%;
+    cursor: pointer;
+    transition: background-color 0.14s ease, color 0.14s ease;
+}
+
+.gc-nav-item i {
+    color: var(--gc-texto-sec);
+    flex-shrink: 0;
+}
+
+.gc-nav-item:hover {
+    background-color: var(--gc-hover);
+}
+
+.gc-nav-item:focus-visible {
+    outline: 2px solid var(--gc-azul-google);
+    outline-offset: -2px;
+}
+
+.gc-nav-item.is-active,
+.gc-nav-item.activo {
+    background-color: var(--gc-azul-suave);
+    color: #001d35;
+    font-weight: 700;
+}
+
+.gc-nav-item.is-active i,
+.gc-nav-item.activo i {
+    color: #001d35;
+}
+
+.gc-nav-contador {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 22px;
+    height: 20px;
+    padding: 0 7px;
+    border-radius: 999px;
+    background-color: rgba(60, 64, 67, 0.09);
+    color: var(--gc-texto-sec);
+    font-size: 11.5px;
+    font-weight: 600;
+    line-height: 1;
+    flex-shrink: 0;
+    transition: background-color 0.14s ease, color 0.14s ease;
+}
+
+.gc-nav-contador:empty {
+    display: none;
+}
+
+.gc-nav-item.is-active .gc-nav-contador,
+.gc-nav-item.activo .gc-nav-contador {
+    background-color: rgba(11, 87, 208, 0.16);
+    color: #001d35;
+    font-weight: 700;
+}
+
+/* ---------- Buscador ---------- */
+.gc-search-pill {
+    min-height: 48px;
+    background-color: #eaf1fb;
+    border-radius: 24px;
+    transition: background-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.gc-search-pill:hover {
+    background-color: #e3ebf8;
+}
+
+.gc-search-pill:focus-within {
+    background-color: var(--gc-superficie);
+    box-shadow: var(--gc-sombra-1);
+}
+
+.gc-search-pill input {
+    font-size: 16px;
+    color: var(--gc-texto);
+    min-width: 0;
+}
+
+.gc-search-pill input::placeholder {
+    color: var(--gc-texto-sec);
+}
+
+.gc-search-pill .btn-ghost,
+.gc-mail-surface .btn-ghost {
+    border-radius: 50%;
+    transition: background-color 0.12s ease;
+}
+
+.gc-search-pill .btn-ghost:hover,
+.gc-mail-surface .btn-ghost:hover {
+    background-color: rgba(60, 64, 67, 0.1);
+}
+
+/* ---------- Botón sincronizar + giro ---------- */
+#btn-sincronizar-correo.is-syncing {
+    background: #eff6ff;
+    border-color: #93c5fd;
+    color: #1d4ed8;
+}
+
+#btn-sincronizar-correo.is-syncing i {
+    color: var(--gc-azul-google);
+}
+
+.gc-spin {
+    display: inline-block;
+    animation: gc-girar 0.85s linear infinite;
+}
+
+@keyframes gc-girar {
+    from { transform: rotate(0deg); }
+    to   { transform: rotate(360deg); }
+}
+
+/* ---------- Superficie de la bandeja ---------- */
+.gc-mail-surface {
+    position: relative;
+    overflow: hidden;
+    background-color: var(--gc-superficie);
+    border-radius: 16px;
+    box-shadow: 0 1px 2px rgba(60, 64, 67, 0.08);
+}
+
+/* ---------- Barra de progreso superior (como Gmail) ---------- */
+.gc-progreso {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 3px;
+    overflow: hidden;
+    background-color: rgba(26, 115, 232, 0.18);
+    z-index: 30;
+    pointer-events: none;
+}
+
+.gc-progreso.d-none {
+    display: none !important;
+}
+
+.gc-progreso-barra {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    width: 40%;
+    border-radius: 3px;
+    background-color: var(--gc-azul-google);
+    animation: gc-progreso 1.3s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
+@keyframes gc-progreso {
+    0%   { transform: translateX(-100%); }
+    100% { transform: translateX(250%); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .gc-progreso-barra {
+        animation: none;
+        width: 100%;
+        opacity: 0.6;
+    }
+
+    .gc-spin {
+        animation-duration: 2s;
+    }
+}
