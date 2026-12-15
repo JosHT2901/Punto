@@ -123,6 +123,32 @@ function Correo_Ionos_CrearServicio(?array $imapConfig = null): IonosSyncService
 }
 
 /**
+ * Consulta la fecha de última actualización por carpeta en correo_ionos_sync.
+ *
+ * @return array<string, array{ultima_sync: mixed, estado_sync: string}>
+ */
+function Correo_Ionos_ObtenerFechasSync(int $usuarioId): array
+{
+    $filasSync = Consultar_PDO(
+        'SELECT carpeta, ultima_sync, estado_sync FROM correo_ionos_sync WHERE usuario_id = :usuario_id',
+        [':usuario_id' => $usuarioId]
+    );
+
+    $syncPorCarpeta = [];
+    foreach (is_array($filasSync) ? $filasSync : [] as $filaSync) {
+        $slugSync = strtolower(trim((string) ($filaSync['carpeta'] ?? '')));
+        if ($slugSync !== '') {
+            $syncPorCarpeta[$slugSync] = [
+                'ultima_sync' => $filaSync['ultima_sync'] ?? null,
+                'estado_sync' => (string) ($filaSync['estado_sync'] ?? 'ok'),
+            ];
+        }
+    }
+
+    return $syncPorCarpeta;
+}
+
+/**
  * Sincroniza una carpeta de IONOS hacia la base de datos.
  *
  * @param array<string, mixed> $data
@@ -144,7 +170,14 @@ function Correo_Ionos_Sincronizar(array $data = []): void
 
         $service = Correo_Ionos_CrearServicio();
         $resSync = $service->sincronizarCarpeta($usuarioId, $carpeta, $limite, $forzar);
-        $service->cerrar();
+        if (method_exists($service, 'cerrar')) {
+            $service->cerrar();
+        }
+
+        if (!is_array($resSync)) {
+            $resSync = [];
+        }
+        $resSync['ultima_sync'] = $resSync['ultima_sync'] ?? date('Y-m-d H:i:s');
 
         Correo_Ionos_LimpiarBuffersImap();
         JsonResponse::success('Sincronización IMAP completada.', $resSync, 200);
@@ -175,6 +208,14 @@ function Correo_Ionos_SincronizarTodas(array $data = []): void
             $limite,
             $forzar
         );
+        if (method_exists($service, 'cerrar')) {
+            $service->cerrar();
+        }
+
+        if (!is_array($resultado)) {
+            $resultado = [];
+        }
+        $resultado['sync_carpetas'] = Correo_Ionos_ObtenerFechasSync($usuarioId);
 
         Correo_Ionos_LimpiarBuffersImap();
         JsonResponse::success('Sincronización IMAP completada.', $resultado, 200);
@@ -222,15 +263,57 @@ function Correo_Ionos_Listar(array $data = []): void
         $sql .= ' ORDER BY fecha_mensaje DESC, id DESC LIMIT 100';
         $resultado = Consultar_PDO($sql, $params);
         $mensajes = is_array($resultado) ? $resultado : [];
+        $syncPorCarpeta = Correo_Ionos_ObtenerFechasSync($usuarioId);
 
         Correo_Ionos_LimpiarBuffersImap();
         JsonResponse::success('Mensajes cargados.', [
+            'mensajes'      => $mensajes,
+            'total'         => count($mensajes),
+            'sync_carpetas' => $syncPorCarpeta,
+        ], 200);
+    } catch (\Throwable $e) {
+        Correo_Ionos_LimpiarBuffersImap();
+        JsonResponse::error('Error al listar correos: ' . $e->getMessage(), null, 200);
+    }
+}
+
+/**
+ * Obtiene los mensajes no leídos almacenados en BD para la carpeta inbox.
+ *
+ * @param array<string, mixed> $data
+ */
+function Correo_Ionos_ObtenerNoLeidos(array $data = []): void
+{
+    try {
+        $usuarioId = Correo_Ionos_ObtenerUsuarioId($data);
+        $carpeta = 'inbox';
+        $limite = (isset($data['limite']) && is_numeric($data['limite']))
+            ? min(CORREO_IONOS_LIMITE_MAX, max(1, (int) $data['limite']))
+            : 50;
+
+        $sql = 'SELECT id, carpeta, imap_uid, message_id, de_texto, de_email, para_texto, asunto, snippet, leido, destacado, tiene_adjuntos, fecha_mensaje
+                FROM correo_ionos_mensajes
+                WHERE usuario_id = :usuario_id
+                  AND carpeta = :carpeta
+                  AND (leido = 0 OR leido IS NULL)
+                ORDER BY fecha_mensaje DESC, id DESC
+                LIMIT ' . $limite;
+
+        $resultado = Consultar_PDO($sql, [
+            ':usuario_id' => $usuarioId,
+            ':carpeta'    => $carpeta,
+        ]);
+        $mensajes = is_array($resultado) ? $resultado : [];
+
+        Correo_Ionos_LimpiarBuffersImap();
+        JsonResponse::success('Mensajes no leídos cargados.', [
+            'carpeta'  => $carpeta,
             'mensajes' => $mensajes,
             'total'    => count($mensajes),
         ], 200);
     } catch (\Throwable $e) {
         Correo_Ionos_LimpiarBuffersImap();
-        JsonResponse::error('Error al listar correos: ' . $e->getMessage(), null, 200);
+        JsonResponse::error('Error al obtener mensajes no leídos: ' . $e->getMessage(), null, 200);
     }
 }
 
@@ -277,6 +360,144 @@ function Correo_Ionos_Obtener(array $data = []): void
 }
 
 /**
+ * Marca un mensaje como leído en BD y, si aplica, en IONOS IMAP.
+ *
+ * @param array<string, mixed> $data
+ */
+function Correo_Ionos_MarcarLeido(array $data = []): void
+{
+    try {
+        $usuarioId = Correo_Ionos_ObtenerUsuarioId($data);
+        $id = (int) ($data['id'] ?? ($data['mensaje_id'] ?? 0));
+        $leido = isset($data['leido']) ? ((int) (bool) $data['leido']) : 1;
+
+        if ($id <= 0) {
+            Correo_Ionos_LimpiarBuffersImap();
+            JsonResponse::error('ID de mensaje inválido.', null, 200);
+        }
+
+        $filas = Consultar_PDO(
+            'SELECT id, carpeta, imap_uid FROM correo_ionos_mensajes WHERE id = :id AND usuario_id = :usuario_id LIMIT 1',
+            [':id' => $id, ':usuario_id' => $usuarioId]
+        );
+        if (empty($filas)) {
+            Correo_Ionos_LimpiarBuffersImap();
+            JsonResponse::error('Mensaje no encontrado.', null, 200);
+        }
+
+        $mensaje = $filas[0];
+        $carpeta = (string) ($mensaje['carpeta'] ?? ($data['carpeta'] ?? 'inbox'));
+        $imapUid = (int) ($mensaje['imap_uid'] ?? 0);
+
+        Consultar_PDO(
+            'UPDATE correo_ionos_mensajes SET leido = :leido WHERE id = :id AND usuario_id = :usuario_id',
+            [
+                ':leido'      => $leido,
+                ':id'         => $id,
+                ':usuario_id' => $usuarioId,
+            ]
+        );
+
+        $service = Correo_Ionos_CrearServicio();
+        if ($imapUid > 0 && method_exists($service, 'marcarLeido')) {
+            $service->marcarLeido($carpeta, $imapUid, $leido === 1);
+        }
+        if (method_exists($service, 'cerrar')) {
+            $service->cerrar();
+        }
+
+        Correo_Ionos_LimpiarBuffersImap();
+        JsonResponse::success('Estado de lectura actualizado.', [
+            'id'    => $id,
+            'leido' => $leido,
+        ], 200);
+    } catch (\Throwable $e) {
+        Correo_Ionos_LimpiarBuffersImap();
+        JsonResponse::error('Error al actualizar estado de lectura: ' . $e->getMessage(), null, 200);
+    }
+}
+
+/**
+ * Elimina uno o varios mensajes seleccionados del usuario (y en IONOS IMAP si aplica).
+ *
+ * @param array<string, mixed> $data
+ */
+function Correo_Ionos_EliminarMensajes(array $data = []): void
+{
+    try {
+        $usuarioId = Correo_Ionos_ObtenerUsuarioId($data);
+        $idsBrutos = $data['ids'] ?? ($data['id'] ?? ($data['mensaje_id'] ?? []));
+
+        if (!is_array($idsBrutos)) {
+            $idsBrutos = [$idsBrutos];
+        }
+
+        $ids = array_values(array_unique(array_filter(array_map(
+            static fn ($v) => is_numeric($v) ? (int) $v : 0,
+            $idsBrutos
+        ), static fn (int $v) => $v > 0)));
+
+        if (empty($ids)) {
+            Correo_Ionos_LimpiarBuffersImap();
+            JsonResponse::error('No se proporcionaron IDs válidos para eliminar.', null, 200);
+        }
+
+        $placeholders = [];
+        $params = [':usuario_id' => $usuarioId];
+        foreach ($ids as $idx => $msgId) {
+            $key = ':id_' . $idx;
+            $placeholders[] = $key;
+            $params[$key] = $msgId;
+        }
+        $inSql = implode(', ', $placeholders);
+
+        $filas = Consultar_PDO(
+            "SELECT id, carpeta, imap_uid FROM correo_ionos_mensajes WHERE usuario_id = :usuario_id AND id IN ({$inSql})",
+            $params
+        );
+        $registros = is_array($filas) ? $filas : [];
+
+        if (!empty($registros)) {
+            $service = Correo_Ionos_CrearServicio();
+            if (method_exists($service, 'eliminarMensajes')) {
+                $service->eliminarMensajes($registros);
+            }
+            if (method_exists($service, 'cerrar')) {
+                $service->cerrar();
+            }
+
+            $adjPlaceholders = [];
+            $adjParams = [];
+            foreach ($registros as $idx => $reg) {
+                $key = ':mid_' . $idx;
+                $adjPlaceholders[] = $key;
+                $adjParams[$key] = (int) $reg['id'];
+            }
+            $adjInSql = implode(', ', $adjPlaceholders);
+
+            Consultar_PDO(
+                "DELETE FROM correo_ionos_adjuntos WHERE mensaje_id IN ({$adjInSql})",
+                $adjParams
+            );
+
+            Consultar_PDO(
+                "DELETE FROM correo_ionos_mensajes WHERE usuario_id = :usuario_id AND id IN ({$inSql})",
+                $params
+            );
+        }
+
+        Correo_Ionos_LimpiarBuffersImap();
+        JsonResponse::success('Correos eliminados correctamente.', [
+            'eliminados' => array_map(static fn (array $r) => (int) $r['id'], $registros),
+            'total'      => count($registros),
+        ], 200);
+    } catch (\Throwable $e) {
+        Correo_Ionos_LimpiarBuffersImap();
+        JsonResponse::error('Error al eliminar correos: ' . $e->getMessage(), null, 200);
+    }
+}
+
+/**
  * Devuelve un adjunto en base64 (incluyendo ruta_relativa) o descarga directa.
  *
  * @param array<string, mixed> $data
@@ -300,7 +521,9 @@ function Correo_Ionos_Adjunto(array $data = []): void
         }
 
         $info = $service->obtenerAdjuntoBase64($usuarioId, $adjuntoId);
-        $service->cerrar();
+        if (method_exists($service, 'cerrar')) {
+            $service->cerrar();
+        }
 
         Correo_Ionos_LimpiarBuffersImap();
         JsonResponse::success('Adjunto cargado.', $info, 200);
@@ -308,20 +531,4 @@ function Correo_Ionos_Adjunto(array $data = []): void
         Correo_Ionos_LimpiarBuffersImap();
         JsonResponse::error('Error al obtener adjunto: ' . $e->getMessage(), null, 200);
     }
-}
-
-// Enrutador de acciones (soporta `accion` o `ejecutar`)
-$peticion = !empty($_POST) ? $_POST : $_GET;
-$operacion = strtolower(trim((string) ($peticion['accion'] ?? ($peticion['ejecutar'] ?? 'listar'))));
-
-if ($operacion === 'sincronizar_todas') {
-    Correo_Ionos_SincronizarTodas($peticion);
-} elseif ($operacion === 'sincronizar' || $operacion === 'sincronizar_ionos') {
-    Correo_Ionos_Sincronizar($peticion);
-} elseif ($operacion === 'obtener' || $operacion === 'obtener_ionos') {
-    Correo_Ionos_Obtener($peticion);
-} elseif ($operacion === 'adjunto' || $operacion === 'obtener_adjunto_ionos' || $operacion === 'descargar_adjunto_ionos') {
-    Correo_Ionos_Adjunto($peticion);
-} else {
-    Correo_Ionos_Listar($peticion);
 }

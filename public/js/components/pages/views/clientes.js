@@ -133,7 +133,7 @@ function CargarClientes() {
                 if (response && response.ok) {
                     console.log(response)
                     const listaDatos = response.data?.datos || [];
-
+                    
                     // 🌟 GUARDAR EL UNIVERSO TOTAL DE IDS FILTRADOS CON NORMALIZACIÓN A STRING
                     const idsCrudos = response.data?.todos_los_ids || listaDatos.map(c => c.ID || c.id);
                     window.todosLosIdsFiltrados = idsCrudos.map(id => String(id));
@@ -474,4 +474,210 @@ function EditarCliente(id, seccion) {
             $.messenger.send(iframeElement, 'datos_iniciales', datos);
         }
     );
+}
+function ObtenerInformacionClientePorId(idCliente) {
+    if (idCliente === undefined || idCliente === null || idCliente === '') {
+        return null;
+    }
+
+    const idBuscado = String(idCliente);
+    const fuentes = [
+        window.clientesCache,
+        window.cliente,
+        window.datosClientes,
+        window.listaClientes,
+        window.clientesData
+    ];
+
+    let informacion = null;
+
+    for (const fuente of fuentes) {
+        if (Array.isArray(fuente)) {
+            const encontrado = fuente.find((item) =>
+                String(item?.id ?? item?.ID ?? item?.cliente_id ?? '') === idBuscado
+            );
+            if (encontrado) {
+                informacion = encontrado;
+                break;
+            }
+        } else if (fuente && typeof fuente === 'object') {
+            if (fuente[idCliente] && typeof fuente[idCliente] === 'object') {
+                informacion = fuente[idCliente];
+                break;
+            }
+            if (fuente[idBuscado] && typeof fuente[idBuscado] === 'object') {
+                informacion = fuente[idBuscado];
+                break;
+            }
+        }
+    }
+
+    if (typeof EnviarMensajeCliente === 'function') {
+        EnviarMensajeCliente(informacion, idCliente);
+    }
+
+    return informacion;
+}
+
+function ObtenerCorreoComposerInstancia() {
+    if (window.correoComposer && typeof window.correoComposer === 'object') {
+        return window.correoComposer;
+    }
+    if (window.composer && typeof window.composer === 'object') {
+        window.correoComposer = window.composer;
+        return window.composer;
+    }
+    if (typeof CorreoComposerService === 'function') {
+        const usuarioActualId = Number(window.usuario_actual || window.PreferenciasUsuario?.usuario_id || 48);
+        const instancia = new CorreoComposerService({
+            usuarioId: usuarioActualId,
+            urlEnviar: 'api/correo_enviar.php',
+            urlBorradores: 'controllers/borradores.php',
+            urlGuardarBorrador: 'controllers/borradores.php',
+            urlObtenerBorrador: 'controllers/borradores.php'
+        });
+        window.correoComposer = instancia;
+        window.composer = instancia;
+        return instancia;
+    }
+    return null;
+}
+
+function AsignarDestinatarioYAsuntoComposer(composer, correoDestino, asuntoSugerido) {
+    if (!composer || !composer.state) return;
+
+    composer.state.abierto = true;
+    composer.state.minimizado = false;
+
+    if (typeof composer._setVisible === 'function' && composer.$modal) {
+        composer._setVisible(composer.$modal, true, 'flex');
+    }
+
+    if (correoDestino) {
+        const recipients = composer.state.recipients || (composer.state.recipients = {
+            para: [],
+            cc: [],
+            cco: [],
+            replyTo: []
+        });
+
+        if (!Array.isArray(recipients.para)) {
+            recipients.para = [];
+        }
+
+        const existe = recipients.para.some((item) => {
+            const addr = typeof item === 'string'
+                ? item
+                : String(item?.correo ?? item?.email ?? item?.direccion ?? '').trim();
+            return addr.toLowerCase() === correoDestino.toLowerCase();
+        });
+
+        if (!existe) {
+            recipients.para.push(correoDestino);
+        }
+
+        if (typeof composer._renderRecipients === 'function') {
+            composer._renderRecipients('para');
+        } else if (typeof window.jQuery !== 'undefined') {
+            const $inputPara = window.jQuery('#gc-input-para, [name="para"], [data-campo="para"]').first();
+            if ($inputPara.length) {
+                $inputPara.val(recipients.para.join(', ')).trigger('change');
+            }
+        }
+    }
+
+    if (asuntoSugerido) {
+        composer.state.asunto = asuntoSugerido;
+        if (typeof window.jQuery !== 'undefined') {
+            const $inputAsunto = window.jQuery('#gc-input-asunto, [name="asunto"], #asunto-correo').first();
+            if ($inputAsunto.length && !$inputAsunto.val()) {
+                $inputAsunto.val(asuntoSugerido).trigger('input');
+            }
+        }
+    }
+
+    if (typeof composer._notificarCambioBorrador === 'function') {
+        composer._notificarCambioBorrador(300);
+    }
+}
+
+function EnviarMensajeCliente(informacion, id) {
+    console.log(informacion, id);
+
+    if (!informacion) return;
+
+    const correoDestino = String(
+        informacion.Correo
+        ?? informacion.email
+        ?? informacion.correo_electronico
+        ?? informacion.mail
+        ?? ''
+    ).trim();
+
+    const nombreCliente = String(
+        informacion.nombre
+        ?? informacion.razon_social
+        ?? informacion.nombre_completo
+        ?? ''
+    ).trim();
+
+    if (!correoDestino) {
+        console.warn('[Clientes] El cliente no tiene correo electrónico registrado:', informacion);
+        if (typeof MostrarMensaje === 'function') {
+            MostrarMensaje('Este cliente no cuenta con un correo electrónico registrado.', false, false, false);
+        }
+        return;
+    }
+
+    const composer = ObtenerCorreoComposerInstancia();
+    const asuntoSugerido = nombreCliente ? `Contacto - ${nombreCliente}` : '';
+
+    if (composer) {
+        composer.state.abierto = true;
+        composer.state.minimizado = false;
+
+        if (typeof composer.nuevoCorreo === 'function') {
+            composer.nuevoCorreo();
+        } else if (typeof composer.abrir === 'function') {
+            composer.abrir();
+        }
+
+        if (typeof composer._setVisible === 'function' && composer.$modal) {
+            composer._setVisible(composer.$modal, true, 'flex');
+        }
+
+        const aplicarPara = () => {
+            if (typeof composer._agregarChip === 'function') {
+                composer._agregarChip('para', correoDestino, nombreCliente);
+            } else if (typeof composer._setRecipients === 'function') {
+                composer._setRecipients('para', [{ nombre: nombreCliente, email: correoDestino }]);
+            }
+
+            if (typeof composer._renderChips === 'function') {
+                composer._renderChips('para');
+            }
+        };
+
+        aplicarPara();
+        setTimeout(aplicarPara, 60);
+
+        if (asuntoSugerido) {
+            composer.state.asunto = asuntoSugerido;
+            const $asunto = window.jQuery('#gcInput_asunto, #gc-composer-asunto, #gc-input-asunto, input[name="asunto"]').first();
+            if ($asunto.length && !$asunto.val()) {
+                $asunto.val(asuntoSugerido).trigger('input');
+            }
+        }
+    }
+
+    if (typeof window.jQuery !== 'undefined') {
+        window.jQuery(document).trigger('correo:enviar_cliente', [{
+            id: id ?? informacion?.id ?? null,
+            correo: correoDestino,
+            nombre: nombreCliente,
+            asunto: asuntoSugerido,
+            cliente: informacion,
+            composer
+        }]);
+    }
 }

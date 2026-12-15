@@ -46,5 +46,17 @@
     "icono": "vf-ic_fluent_money_hand_24_filled",
     "href": "/punto_1/public/pages/views/ventas.php",
     "modulo": "ventas"
+  },
+  {
+    "titulo": "Correo",
+    "icono": "vf-ic_fluent_mail_24_filled",
+    "href": "/punto_1/public/pages/views/correo.php",
+    "modulo": "correo"
+  },
+  {
+    "titulo": "Cotizaciones",
+    "icono": "vf-ic_fluent_reading_mode_mobile_24_filled",
+    "href": "/punto_1/public/pages/views/correo.php",
+    "modulo": "cotizaciones"
   }
 ]

@@ -1,21 +1,48 @@
 /* =============================================
+   CORREO · Pie de actualización por carpeta
+   ============================================= */
+
+   #gc-sync-estado-carpeta {
+    margin-top: auto;
+    padding-top: 10px;
+    padding-bottom: 6px;
+    font-size: 0.75rem;
+    line-height: 1.25;
+    color: #6b7280;
+    border-top: 1px solid rgba(0, 0, 0, 0.08);
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-shrink: 0;
+}
+
+#gc-sync-texto-carpeta {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+/* =============================================
    CORREO · 5/5 · Responsive
    Cargar SIEMPRE el último para que gane sobre el resto de reglas.
    ============================================= */
 
-   @media (max-width: 768px) {
+@media (max-width: 768px) {
     .gc-sidebar-google {
         width: 64px;
     }
 
     .gc-nav-label,
-    .gc-compose-label {
+    .gc-compose-label,
+    #gc-sync-texto-carpeta {
         display: none;
     }
 
-    .btn.gc-compose-google {
-        padding: 16px;
-        border-radius: 16px;
+    #gc-sync-estado-carpeta {
+        justify-content: center;
+        padding-left: 0;
+        padding-right: 0;
     }
 
     .gc-nav-item {
@@ -34,8 +61,8 @@
         padding: 8px 10px;
     }
 
-    .gc-fila-lista .gc-avatar,
-    .gc-fila-lista .gc-remitente-col {
+    .gc-fila-lista .gc-avatar
+    {
         display: none;
     }
 

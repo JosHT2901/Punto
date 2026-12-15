@@ -8,35 +8,93 @@
     window.CorreoBandeja = window.CorreoBandeja || {};
     const ns = window.CorreoBandeja;
 
+    const CARPETAS_FALLBACK = ['inbox', 'starred', 'sent', 'drafts', 'spam', 'trash'];
+    const SELECTOR_CHECK_TODOS_FALLBACK = '#gc-check-seleccionar-todos, #gc-check-seleccionar-todos-activo';
+
+    function obtenerCarpetasValidas() {
+        return Array.isArray(ns.CARPETAS_VALIDAS) && ns.CARPETAS_VALIDAS.length
+            ? ns.CARPETAS_VALIDAS
+            : CARPETAS_FALLBACK;
+    }
+
+    function obtenerSelectorCheckTodos() {
+        return ns.SELECTOR_CHECK_TODOS || SELECTOR_CHECK_TODOS_FALLBACK;
+    }
+
+    function sanitizarColorCss(color) {
+        const valor = String(color ?? '').trim();
+        if (/^#[0-9a-fA-F]{3,8}$/.test(valor) || /^rgba?\(\s*[\d.\s,%]+\)$/.test(valor)) {
+            return valor;
+        }
+        return '#3b82f6';
+    }
+
+    const verificarPermiso = (permiso) => {
+        if (window.PermisosService && typeof window.PermisosService.tienePermiso === 'function') {
+            return Boolean(window.PermisosService.tienePermiso(permiso));
+        }
+        return true;
+    };
+
+    ns.obtenerPermisosCorreo = function obtenerPermisosCorreo() {
+        const permisos = {
+            ver: verificarPermiso('ver_correo'),
+            enviar: verificarPermiso('enviar_correo'),
+            sincronizar: verificarPermiso('sincronizar_correo'),
+            eliminar: verificarPermiso('eliminar_correo')
+        };
+
+        window.permiso_ver_correo = permisos.ver;
+        window.permiso_enviar_correo = permisos.enviar;
+        window.permiso_sincronizar_correo = permisos.sincronizar;
+        window.permiso_eliminar_correo = permisos.eliminar;
+
+        return permisos;
+    };
+
     ns.actualizarContadoresPestanas = function actualizarContadoresPestanas(dataResp = {}) {
+        const carpetasValidas = obtenerCarpetasValidas();
+        ns.estadoUI.conteos = ns.estadoUI.conteos || {};
+
         const contadoresApi = dataResp?.contadores || dataResp?.totales || dataResp?.resumen || null;
         if (contadoresApi && typeof contadoresApi === 'object') {
             Object.keys(contadoresApi).forEach((clave) => {
                 const keyNorm = String(clave).toLowerCase();
-                if (ns.CARPETAS_VALIDAS.includes(keyNorm)) {
+                if (carpetasValidas.includes(keyNorm)) {
                     ns.estadoUI.conteos[keyNorm] = Number(contadoresApi[clave] || 0);
                 }
             });
         }
 
-        if (!ns.estadoUI.buscar && ns.estadoUI.filtro === 'todos') {
-            const totalReal = ns.estadoUI.totalServidor !== null
-                ? ns.estadoUI.totalServidor
-                : ns.estadoUI.mensajes.length;
+        if (!ns.estadoUI.buscar && ns.estadoUI.filtro === 'todos' && ns.estadoUI.carpeta) {
+            const totalReal = ns.estadoUI.totalServidor !== null && ns.estadoUI.totalServidor !== undefined
+                ? Number(ns.estadoUI.totalServidor)
+                : (Array.isArray(ns.estadoUI.mensajes) ? ns.estadoUI.mensajes.length : 0);
             ns.estadoUI.conteos[ns.estadoUI.carpeta] = totalReal;
         }
 
-        ns.CARPETAS_VALIDAS.forEach((carpeta) => {
+        carpetasValidas.forEach((carpeta) => {
             const $el = $(`#contador-${carpeta}`);
             if (!$el.length) return;
-            $el.text(ns.formatearContadorPestana(ns.estadoUI.conteos[carpeta]));
+            const valor = Number(ns.estadoUI.conteos[carpeta] ?? 0);
+            const textoFormateado = typeof ns.formatearContadorPestana === 'function'
+                ? ns.formatearContadorPestana(valor)
+                : (valor > 0 ? String(valor) : '');
+            $el.text(textoFormateado);
         });
     };
 
     function extraerNombreAdjunto(adjunto) {
         if (typeof adjunto === 'string') return adjunto.trim();
         if (adjunto && typeof adjunto === 'object') {
-            return String(adjunto.nombre || adjunto.filename || adjunto.name || adjunto.archivo || '').trim();
+            return String(
+                adjunto.nombre
+                || adjunto.nombre_original
+                || adjunto.filename
+                || adjunto.name
+                || adjunto.archivo
+                || ''
+            ).trim();
         }
         return '';
     }
@@ -98,25 +156,25 @@
         const $barraNormal = $('#barra-filtros-normal');
         if ($barraNormal.length && !$('#gc-check-seleccionar-todos').length) {
             $barraNormal.prepend(`
-                <label class="gc-seleccion-todos-wrap inline-flex items-center gap-2 cursor-pointer select-none m-0"
+                <label class="btn btn-secondary p-2 fw-600 items-center gap-2 cursor-pointer select-none m-0"
                        title="Seleccionar todos los correos visibles">
                     <input type="checkbox"
                            id="gc-check-seleccionar-todos"
-                           class="form-check-input m-0 shrink-0 gc-check-maestro"
+                           class="form-check-input m-0 shrink-0 gc-check-maestro checkbox-round"
                            aria-label="Seleccionar todos los correos visibles">
                     <span class="gc-seleccion-todos-texto fs-3">Todos</span>
                 </label>
             `);
         }
 
-        const $barraSeleccion = $('#barra-seleccion');
+        const $barraSeleccion = $('#barra-seleccion-correo');
         if ($barraSeleccion.length && !$('#gc-check-seleccionar-todos-activo').length) {
             $barraSeleccion.prepend(`
                 <label class="gc-seleccion-todos-wrap gc-seleccion-todos-wrap--activa inline-flex items-center gap-2 cursor-pointer select-none m-0"
                        title="Seleccionar o deseleccionar todos los correos visibles">
                     <input type="checkbox"
                            id="gc-check-seleccionar-todos-activo"
-                           class="form-check-input m-0 shrink-0 gc-check-maestro"
+                           class="form-check-input m-0 shrink-0 gc-check-maestro checkbox-round"
                            aria-label="Seleccionar o deseleccionar todos los correos visibles">
                 </label>
             `);
@@ -155,6 +213,7 @@
     };
 
     ns.actualizarBarraSeleccion = function actualizarBarraSeleccion() {
+        const permisos = ns.obtenerPermisosCorreo();
         ns.asegurarCheckboxSeleccionTodos();
 
         const idsVisibles = ns.obtenerIdsVisiblesPagina();
@@ -162,19 +221,24 @@
         const visiblesSeleccionados = idsVisibles.filter((id) => ns.estadoUI.seleccionados.has(id)).length;
         const totalSeleccionados = ns.estadoUI.seleccionados.size;
 
-        $('#contador-seleccion').text(totalSeleccionados);
-        $('#barra-seleccion').toggleClass('d-none', totalSeleccionados === 0);
+        const totalSel = Number(totalSeleccionados) || 0;
+        $('#contador-seleccion').text(`${totalSel} seleccionado${totalSel === 1 ? '' : 's'}`);
+        $('#barra-seleccion-correo').toggleClass('d-none', totalSeleccionados === 0);
         $('#barra-filtros-normal').toggleClass('d-none', totalSeleccionados > 0);
+
+        $('[data-permiso="enviar_correo"], .gc-btn-redactar, #btn-redactar-correo').toggle(permisos.enviar);
+        $('[data-permiso="sincronizar_correo"], .gc-btn-sincronizar, #btn-sincronizar-correo').toggle(permisos.sincronizar);
+        $('[data-permiso="eliminar_correo"], .gc-btn-eliminar, #btn-eliminar-seleccionados, #boton-eliminar-seleccionados').toggle(permisos.eliminar);
 
         $('#contenedor-tarjetas .gc-fila-correo').each(function () {
             const $fila = $(this);
             const id = String($fila.data('id') ?? '');
             const estaMarcada = ns.estadoUI.seleccionados.has(id);
-            $fila.toggleClass('gc-fila-seleccionada', estaMarcada);
+            $fila.toggleClass('activo', estaMarcada);
             $fila.find('.gc-check-correo').prop('checked', estaMarcada);
         });
 
-        const $checksMaestros = $(ns.SELECTOR_CHECK_TODOS);
+        const $checksMaestros = $(obtenerSelectorCheckTodos());
         if ($checksMaestros.length) {
             const todosMarcados = totalVisibles > 0 && visiblesSeleccionados === totalVisibles;
             const parcial = visiblesSeleccionados > 0 && visiblesSeleccionados < totalVisibles;
@@ -197,8 +261,10 @@
                </button>`
             : '';
 
-        $('#contador-total').text(0);
-        ns.actualizarPaginador(0);
+        $('#contador-total').text('0 mensajes');
+        if (typeof ns.actualizarPaginador === 'function') {
+            ns.actualizarPaginador(0);
+        }
 
         $('#contenedor-tarjetas')
             .removeClass('gc-vista-tarjetas gc-vista-lista')
@@ -215,13 +281,32 @@
     };
 
     ns.renderizarBandeja = function renderizarBandeja(mensajes, usarPushUrl = false) {
+        const permisos = ns.obtenerPermisosCorreo();
         const $contenedor = $('#contenedor-tarjetas');
+
+        if (!permisos.ver) {
+            ns.renderizarEstadoVacio(
+                'Acceso restringido',
+                'No tienes permiso para ver la bandeja de correo.',
+                false
+            );
+            if (typeof ns.sincronizarUrl === 'function') {
+                ns.sincronizarUrl(usarPushUrl);
+            }
+            return;
+        }
+
         const listaBase = Array.isArray(mensajes) ? mensajes : [];
         ns.estadoUI.mensajes = listaBase;
 
-        const listaFiltrada = ns.aplicarFiltroLocal(listaBase);
-        const totalReal = ns.obtenerTotalItems(listaFiltrada);
-        $('#contador-total').text(totalReal);
+        const listaFiltrada = typeof ns.aplicarFiltroLocal === 'function'
+            ? ns.aplicarFiltroLocal(listaBase)
+            : listaBase;
+        const totalReal = typeof ns.obtenerTotalItems === 'function'
+            ? ns.obtenerTotalItems(listaFiltrada)
+            : listaFiltrada.length;
+        const totalNum = Number(totalReal) || 0;
+        $('#contador-total').text(`${totalNum} mensaje${totalNum === 1 ? '' : 's'}`);
         ns.actualizarContadoresPestanas();
 
         if (!listaFiltrada.length) {
@@ -231,11 +316,14 @@
                     ? 'No hay correos que coincidan con el filtro seleccionado.'
                     : 'No hay correos en esta carpeta.');
             ns.renderizarEstadoVacio('Bandeja vacía', detalle, false);
-            ns.sincronizarUrl(usarPushUrl);
+            if (typeof ns.sincronizarUrl === 'function') {
+                ns.sincronizarUrl(usarPushUrl);
+            }
             return;
         }
 
-        const totalPaginas = Math.max(1, Math.ceil(totalReal / ns.estadoUI.limite));
+        const limitePagina = Math.max(1, Number(ns.estadoUI.limite) || 25);
+        const totalPaginas = Math.max(1, Math.ceil(totalNum / limitePagina));
         if (ns.estadoUI.pagina > totalPaginas) {
             ns.estadoUI.pagina = totalPaginas;
         }
@@ -246,10 +334,10 @@
         const yaVienePaginado = ns.estadoUI.filtro === 'todos' &&
             ns.estadoUI.totalServidor !== null &&
             ns.estadoUI.totalServidor > listaFiltrada.length &&
-            listaFiltrada.length <= ns.estadoUI.limite;
+            listaFiltrada.length <= limitePagina;
 
-        const inicio = yaVienePaginado ? 0 : (ns.estadoUI.pagina - 1) * ns.estadoUI.limite;
-        const paginaItems = yaVienePaginado ? listaFiltrada : listaFiltrada.slice(inicio, inicio + ns.estadoUI.limite);
+        const inicio = yaVienePaginado ? 0 : (ns.estadoUI.pagina - 1) * limitePagina;
+        const paginaItems = yaVienePaginado ? listaFiltrada : listaFiltrada.slice(inicio, inicio + limitePagina);
         ns.estadoUI.mensajesVisiblesPagina = paginaItems;
 
         const esTarjetas = ns.estadoUI.vista === 'tarjetas';
@@ -261,22 +349,22 @@
             const id = String(m.id ?? '');
             const leido = Boolean(Number(m.leido));
             const destacado = Boolean(Number(m.destacado));
-            const adjuntos = ns.obtenerListaAdjuntos(m);
+            const adjuntos = typeof ns.obtenerListaAdjuntos === 'function' ? ns.obtenerListaAdjuntos(m) : [];
             const tieneAdjuntos = adjuntos.length > 0;
             const seleccionada = ns.estadoUI.seleccionados.has(id);
             const checked = seleccionada ? 'checked' : '';
 
             const estadoLecturaClase = leido ? 'gc-leido' : 'gc-no-leido';
-            const selClase = seleccionada ? 'gc-fila-seleccionada' : '';
+            const selClase = seleccionada ? 'activo' : '';
             const conAdjuntoClase = tieneAdjuntos ? 'gc-con-adjuntos' : '';
 
             const remitenteCrudo = m.de_texto || m.de_email || '(Sin remitente)';
             const remitente = ns.escaparHtml(remitenteCrudo);
             const asunto = ns.escaparHtml(m.asunto || '(Sin asunto)');
             const snippet = ns.escaparHtml(m.snippet || '');
-            const fecha = ns.escaparHtml(ns.formatearFecha(m.fecha_mensaje));
-            const inicial = ns.escaparHtml(ns.obtenerInicial(remitenteCrudo));
-            const colorAvatar = ns.obtenerColorAvatar(m.de_email || remitenteCrudo);
+            const fecha = ns.escaparHtml(typeof ns.formatearFecha === 'function' ? ns.formatearFecha(m.fecha_mensaje) : String(m.fecha_mensaje || ''));
+            const inicial = ns.escaparHtml(typeof ns.obtenerInicial === 'function' ? ns.obtenerInicial(remitenteCrudo) : remitenteCrudo.charAt(0).toUpperCase());
+            const colorAvatar = sanitizarColorCss(typeof ns.obtenerColorAvatar === 'function' ? ns.obtenerColorAvatar(m.de_email || remitenteCrudo) : '#3b82f6');
 
             const iconoEstrella = destacado
                 ? 'ph-fill ph-star text-warning fs-5'
@@ -307,13 +395,13 @@
                 : '';
 
             const checkboxHtml = `
-                <input type="checkbox" class="form-check-input m-0 shrink-0 gc-check-correo"
+                <input type="checkbox" class="form-check-input m-0 shrink-0 gc-check-correo checkbox-round"
                        value="${ns.escaparHtml(id)}" aria-label="Seleccionar correo ${asunto}" ${checked}>
             `;
 
             if (esTarjetas) {
                 return `
-                    <article class="tarjeta-correo gc-fila-correo gc-fila-tarjeta ${conAdjuntoClase} cursor-pointer ${estadoLecturaClase} ${selClase}"
+                    <article class="tarjeta-correo rounded-8 gc-fila-correo gc-fila-tarjeta ${conAdjuntoClase} cursor-pointer ${estadoLecturaClase} ${selClase}"
                              data-id="${ns.escaparHtml(id)}">
                         <div class="gc-tarjeta-cabecera flex items-center justify-between gap-2">
                             <div class="flex items-center gap-2 gc-tarjeta-remitente-wrap">
@@ -373,7 +461,11 @@
 
         $contenedor.html(html).scrollTop(0);
         ns.actualizarBarraSeleccion();
-        ns.actualizarPaginador(totalReal);
-        ns.sincronizarUrl(usarPushUrl);
+        if (typeof ns.actualizarPaginador === 'function') {
+            ns.actualizarPaginador(totalNum);
+        }
+        if (typeof ns.sincronizarUrl === 'function') {
+            ns.sincronizarUrl(usarPushUrl);
+        }
     };
 })(window, jQuery);

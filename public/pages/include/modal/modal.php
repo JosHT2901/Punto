@@ -22,7 +22,7 @@
             </div>
 
             <!-- Body / Contenido Dinámico -->
-            <div id="modal-body-content" class="w-p-100 overflow-auto" style="flex: 1; padding: 10px;">
+            <div id="modal-body-content" class="w-p-100 overflow-auto custom-scroll" style="flex: 1; padding: 10px;">
                 <!-- Aquí se inyectará el contenido que tú quieras -->
             </div>
 

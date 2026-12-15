@@ -26,11 +26,7 @@
     --gc-sombra-tarjeta-hover: 0 8px 20px rgba(15, 23, 42, 0.09), 0 2px 6px rgba(26, 115, 232, 0.08);
 }
 
-.gc-gmail-shell {
-    background-color: var(--gc-fondo);
-    font-family: 'Google Sans', 'Roboto', 'Segoe UI', system-ui, -apple-system, sans-serif;
-    color: var(--gc-texto);
-}
+
 
 /* ---------- Barra lateral ---------- */
 .gc-sidebar-google {
@@ -38,28 +34,6 @@
     flex-shrink: 0;
 }
 
-.btn.gc-compose-google {
-    align-self: flex-start;
-    border: 0;
-    border-radius: 16px;
-    padding: 16px 24px;
-    font-size: 14px;
-    letter-spacing: 0.1px;
-    background-color: #c2e7ff;
-    color: #001d35;
-    box-shadow: var(--gc-sombra-1);
-    transition: box-shadow 0.2s ease, background-color 0.2s ease;
-}
-
-.btn.gc-compose-google:hover {
-    background-color: #b3dcf7;
-    color: #001d35;
-    box-shadow: var(--gc-sombra-2);
-}
-
-.btn.gc-compose-google:active {
-    box-shadow: var(--gc-sombra-1);
-}
 
 .gc-nav-item {
     display: flex;
@@ -136,34 +110,7 @@
     font-weight: 700;
 }
 
-/* ---------- Buscador ---------- */
-.gc-search-pill {
-    min-height: 48px;
-    background-color: #eaf1fb;
-    border-radius: 24px;
-    transition: background-color 0.2s ease, box-shadow 0.2s ease;
-}
-
-.gc-search-pill:hover {
-    background-color: #e3ebf8;
-}
-
-.gc-search-pill:focus-within {
-    background-color: var(--gc-superficie);
-    box-shadow: var(--gc-sombra-1);
-}
-
-.gc-search-pill input {
-    font-size: 16px;
-    color: var(--gc-texto);
-    min-width: 0;
-}
-
-.gc-search-pill input::placeholder {
-    color: var(--gc-texto-sec);
-}
-
-.gc-search-pill .btn-ghost,
+.btn-ghost,
 .gc-mail-surface .btn-ghost {
     border-radius: 50%;
     transition: background-color 0.12s ease;
@@ -199,9 +146,6 @@
 .gc-mail-surface {
     position: relative;
     overflow: hidden;
-    background-color: var(--gc-superficie);
-    border-radius: 16px;
-    box-shadow: 0 1px 2px rgba(60, 64, 67, 0.08);
 }
 
 /* ---------- Barra de progreso superior (como Gmail) ---------- */

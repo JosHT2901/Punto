@@ -22,46 +22,63 @@ $.messenger.on('tipo_seleccionado', function (data, sourceWindow, origin) {
 });
 
 
-$(document).off('app:inicializada').on('app:inicializada', function () {
+$(document).off('app:inicializada').on('app:inicializada', async function () {
     try {
-        // Función auxiliar limpia y segura para evaluar permisos
-        const verificarPermiso = (permiso) => {
-            return window.PermisosService && typeof window.PermisosService.tienePermiso === 'function' ?
-                PermisosService.tienePermiso(permiso) :
-                true;
-        };
-
-        // Asignación de variables globales de permisos
-        window.permiso_ver= verificarPermiso('ver_clientes');
-        window.permiso_editar = verificarPermiso('editar_clientes');
-        window.permiso_crear = verificarPermiso('crear_clientes');
-        console.log(window.permiso_crear)
-        window.permiso_eliminar = verificarPermiso('eliminar_clientes'); // 🌟 Typo corregido
-
-        if (!permiso_ver) {
-            return window.location.href = '../../../pages/errores/no-permiso.php';
-        }
-
         if (typeof MostrarCargando === 'function') {
             MostrarCargando('Obteniendo información...', false);
         }
 
-        // 3. Disparar eventos pasando los datos obtenidos por si algún script los escucha
-        $(document).trigger('datosListos.clientes');
+        const verificarPermiso = (permiso) => {
+            if (window.PermisosService && typeof window.PermisosService.tienePermiso === 'function') {
+                return Boolean(window.PermisosService.tienePermiso(permiso));
+            }
+            return true;
+        };
 
-        if (typeof OcultarCargando === 'function') {
-            OcultarCargando();
+        // Asignación de variables globales de permisos
+        window.permiso_ver = verificarPermiso('ver_clientes');
+        window.permiso_editar = verificarPermiso('editar_clientes');
+        window.permiso_crear = verificarPermiso('crear_clientes');
+        window.permiso_eliminar = verificarPermiso('eliminar_clientes');
+
+        if (!window.permiso_ver) {
+            window.location.href = '../../../pages/errores/no-permiso.php';
+            return;
         }
 
+        const respuesta_clientes = await window.AjaxService.enviar(
+            '../../../src/controllers/php/controllers/clientes.php',
+            { accion: 'obtener_clientes' }
+        ).catch((err) => {
+            console.error('Error al obtener información de los clientes:', err);
+            return null;
+        });
+
+        console.log(respuesta_clientes);
+
+        const datosClientes = respuesta_clientes?.data?.datos
+            ?? respuesta_clientes?.data?.clientes
+            ?? (Array.isArray(respuesta_clientes?.data) ? respuesta_clientes.data : []);
+
+        if (respuesta_clientes && (respuesta_clientes.ok || respuesta_clientes.success === true)) {
+            window.cliente = datosClientes;
+            window.clientesCache = datosClientes;
+        } else {
+            window.cliente = [];
+            window.clientesCache = [];
+        }
+
+        // Disparar eventos pasando los datos obtenidos por si algún script los escucha
+        $(document).trigger('datosListos.clientes', [window.cliente]);
     } catch (error) {
-        console.error("Error crítico al inicializar las localidades:", error);
-
-        if (typeof OcultarCargando === 'function') {
-            OcultarCargando();
-        }
+        console.error('Error crítico al inicializar los clientes:', error);
 
         if (typeof MostrarMensaje === 'function') {
-            MostrarMensaje('Ocurrió un error inesperado al cargar las localidades.', false, false, false);
+            MostrarMensaje('Ocurrió un error inesperado al cargar los clientes.', false, false, false);
+        }
+    } finally {
+        if (typeof OcultarCargando === 'function') {
+            OcultarCargando();
         }
     }
 });

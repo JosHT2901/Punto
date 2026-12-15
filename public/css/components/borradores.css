@@ -33,28 +33,7 @@
             flex-shrink: 0;
         }
 
-        .btn.gc-compose-google {
-            align-self: flex-start;
-            border: 0;
-            border-radius: 16px;
-            padding: 16px 24px;
-            font-size: 14px;
-            letter-spacing: 0.1px;
-            background-color: #c2e7ff;
-            color: #001d35;
-            box-shadow: var(--gc-sombra-1);
-            transition: box-shadow 0.2s ease, background-color 0.2s ease;
-        }
-
-        .btn.gc-compose-google:hover {
-            background-color: #b3dcf7;
-            color: #001d35;
-            box-shadow: var(--gc-sombra-2);
-        }
-
-        .btn.gc-compose-google:active {
-            box-shadow: var(--gc-sombra-1);
-        }
+       
 
         .gc-nav-item {
             display: flex;
@@ -363,12 +342,6 @@
             background-color: var(--gc-azul-google);
         }
 
-        .gc-fila-tarjeta.gc-fila-seleccionada {
-            background-color: #e8f1fe !important;
-            border-color: var(--gc-azul-google);
-            box-shadow: 0 0 0 1px var(--gc-azul-google);
-        }
-
         .gc-fila-tarjeta .gc-asunto-texto {
             display: -webkit-box;
             -webkit-line-clamp: 2;
@@ -604,10 +577,6 @@
             color: #3c4043;
         }
 
-        .gc-fila-seleccionada {
-            background-color: var(--gc-azul-seleccion) !important;
-        }
-
         /* ---------- Paginador Estilizado + CustomSelect ---------- */
         .gc-paginador {
             display: flex;
@@ -699,42 +668,8 @@
             border-radius: 999px;
         }
 
-        .gc-paginador-btn {
-            min-width: 30px;
-            height: 30px;
-            padding: 0 9px;
-            border: 0;
-            border-radius: 999px;
-            background: transparent;
-            color: var(--gc-texto);
-            font-size: 12.5px;
-            font-weight: 600;
-            display: inline-flex;
-            align-items: center;
-            justify-content: center;
-            cursor: pointer;
-            transition: background-color 0.14s ease, color 0.14s ease, transform 0.12s ease;
-        }
-
-        .gc-paginador-btn:hover:not(:disabled) {
-            background-color: #eaf1fb;
-            color: var(--gc-azul);
-        }
-
-        .gc-paginador-btn:active:not(:disabled) {
-            transform: scale(0.96);
-        }
-
-        .gc-paginador-btn.is-active {
-            background: linear-gradient(135deg, var(--gc-azul-google) 0%, var(--gc-azul) 100%);
-            color: #ffffff;
-            box-shadow: 0 2px 6px rgba(26, 115, 232, 0.35);
-        }
-
-        .gc-paginador-btn:disabled {
-            opacity: 0.35;
-            cursor: not-allowed;
-        }
+       
+        
 
         /* ---------- Estado vacío / error ---------- */
         .gc-estado-vacio {
@@ -744,20 +679,20 @@
 
         /* ---------- Scroll discreto ---------- */
         #contenedor-tarjetas,
-        #contenedor-filtros,
+        #contenedor-filtros-correo,
         #gc-visor-cuerpo-scroll {
             scrollbar-width: thin;
             scrollbar-color: #c4c7c5 transparent;
         }
 
         #contenedor-tarjetas::-webkit-scrollbar,
-        #contenedor-filtros::-webkit-scrollbar,
+        #contenedor-filtros-correo::-webkit-scrollbar,
         #gc-visor-cuerpo-scroll::-webkit-scrollbar {
             width: 10px;
         }
 
         #contenedor-tarjetas::-webkit-scrollbar-thumb,
-        #contenedor-filtros::-webkit-scrollbar-thumb,
+        #contenedor-filtros-correo::-webkit-scrollbar-thumb,
         #gc-visor-cuerpo-scroll::-webkit-scrollbar-thumb {
             background-color: #c4c7c5;
             border-radius: 10px;
@@ -766,7 +701,7 @@
         }
 
         #contenedor-tarjetas::-webkit-scrollbar-thumb:hover,
-        #contenedor-filtros::-webkit-scrollbar-thumb:hover,
+        #contenedor-filtros-correo::-webkit-scrollbar-thumb:hover,
         #gc-visor-cuerpo-scroll::-webkit-scrollbar-thumb:hover {
             background-color: #9aa0a6;
             background-clip: content-box;
@@ -997,24 +932,10 @@
     box-shadow: 0 2px 6px rgba(37, 99, 235, 0.28);
 }
 
-.gc-fila-seleccionada {
-    background: linear-gradient(90deg, rgba(37, 99, 235, 0.11) 0%, rgba(59, 130, 246, 0.05) 100%) !important;
-    border-color: rgba(37, 99, 235, 0.45) !important;
-}
-
-.gc-fila-lista.gc-fila-seleccionada {
-    box-shadow: inset 4px 0 0 #2563eb, 0 2px 8px rgba(37, 99, 235, 0.08);
-}
-
-.gc-fila-tarjeta.gc-fila-seleccionada {
-    box-shadow: 0 8px 20px rgba(37, 99, 235, 0.16);
-    transform: translateY(-1px);
-}
-
 /* ==========================================================================
    Barra de selección y botones de acción
    ========================================================================== */
-#barra-seleccion {
+#barra-seleccion-correo {
     display: flex;
     align-items: center;
     flex-wrap: wrap;
@@ -1041,7 +962,7 @@
     box-shadow: 0 2px 6px rgba(37, 99, 235, 0.3);
 }
 
-#barra-seleccion .btn,
+#barra-seleccion-correo .btn,
 #barra-filtros-normal .btn,
 .gc-btn-accion {
     display: inline-flex;
@@ -1058,7 +979,7 @@
     transition: all 0.16s ease;
 }
 
-#barra-seleccion .btn:hover:not(:disabled),
+#barra-seleccion-correo .btn:hover:not(:disabled),
 #barra-filtros-normal .btn:hover:not(:disabled),
 .gc-btn-accion:hover:not(:disabled) {
     background: linear-gradient(180deg, #f8fafc 0%, #f1f5f9 100%);
@@ -1068,7 +989,7 @@
     box-shadow: 0 4px 10px rgba(15, 23, 42, 0.08);
 }
 
-#barra-seleccion .btn:active:not(:disabled),
+#barra-seleccion-correo .btn:active:not(:disabled),
 #barra-filtros-normal .btn:active:not(:disabled),
 .gc-btn-accion:active:not(:disabled) {
     transform: translateY(0);
@@ -1091,18 +1012,18 @@
 }
 
 /* Botones destructivos / eliminar en barra de selección */
-#barra-seleccion .btn-danger,
-#barra-seleccion .btn-outline-danger,
-#barra-seleccion [data-accion*="eliminar"] {
+#barra-seleccion-correo .btn-danger,
+#barra-seleccion-correo .btn-outline-danger,
+#barra-seleccion-correo [data-accion*="eliminar"] {
     background: linear-gradient(135deg, #ef4444 0%, #dc2626 100%);
     border-color: #dc2626;
     color: #ffffff;
     box-shadow: 0 3px 10px rgba(220, 38, 38, 0.24);
 }
 
-#barra-seleccion .btn-danger:hover:not(:disabled),
-#barra-seleccion .btn-outline-danger:hover:not(:disabled),
-#barra-seleccion [data-accion*="eliminar"]:hover:not(:disabled) {
+#barra-seleccion-correo .btn-danger:hover:not(:disabled),
+#barra-seleccion-correo .btn-outline-danger:hover:not(:disabled),
+#barra-seleccion-correo [data-accion*="eliminar"]:hover:not(:disabled) {
     background: linear-gradient(135deg, #dc2626 0%, #b91c1c 100%);
     border-color: #b91c1c;
     color: #ffffff;
@@ -1116,9 +1037,7 @@
 }
 
 /* Chips de filtro y selector de vista */
-.gc-filtro-chip,
-#boton-vista-lista,
-#boton-vista-tarjetas {
+.gc-filtro-chip{
     border-radius: 999px;
     padding: 5px 12px;
     font-size: 0.8rem;
@@ -1129,17 +1048,13 @@
     transition: all 0.15s ease;
 }
 
-.gc-filtro-chip:hover,
-#boton-vista-lista:hover,
-#boton-vista-tarjetas:hover {
+.gc-filtro-chip:hover{
     background-color: #f1f5f9;
     border-color: #cbd5e1;
     color: #0f172a;
 }
 
-.gc-filtro-chip.is-active,
-#boton-vista-lista.activo,
-#boton-vista-tarjetas.activo {
+.gc-filtro-chip.is-active {
     background: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%);
     border-color: #1d4ed8;
     color: #ffffff;
@@ -1156,40 +1071,7 @@
     background-color: rgba(245, 158, 11, 0.12) !important;
 }
 
-/* Paginación */
-.gc-paginador-btn {
-    min-width: 32px;
-    height: 32px;
-    padding: 0 9px;
-    border-radius: 9px;
-    border: 1px solid #cbd5e1;
-    background: linear-gradient(180deg, #ffffff 0%, #f8fafc 100%);
-    color: #334155;
-    font-size: 0.8rem;
-    font-weight: 600;
-    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
-    transition: all 0.15s ease;
-}
 
-.gc-paginador-btn:hover:not(:disabled) {
-    background: #f1f5f9;
-    border-color: #94a3b8;
-    color: #0f172a;
-    transform: translateY(-1px);
-}
-
-.gc-paginador-btn:disabled {
-    opacity: 0.45;
-    cursor: not-allowed;
-    box-shadow: none;
-}
-
-.gc-paginador-btn.is-active {
-    background: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%);
-    border-color: #1d4ed8;
-    color: #ffffff;
-    box-shadow: 0 3px 10px rgba(37, 99, 235, 0.3);
-}
 
 @keyframes gcSpin {
     to {

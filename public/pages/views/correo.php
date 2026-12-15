@@ -44,7 +44,7 @@ if (session_status() === PHP_SESSION_NONE) {
                     </button>
                 </div>
 
-                <nav class="flex-1 min-h-0 overflow-auto custom-scroll flex flex-column pr-1" id="contenedor-filtros" aria-label="Carpetas de correo">
+                <nav class="flex-1 min-h-0 overflow-auto custom-scroll flex flex-column pr-1" id="contenedor-filtros-correo" aria-label="Carpetas de correo">
                     <button type="button" class="gc-nav-item is-active" data-carpeta="inbox" id="carpeta-inbox" title="Recibidos">
                         <span class="flex items-center gap-3 min-w-0">
                             <i class="ph ph-tray fs-5"></i>
@@ -87,6 +87,11 @@ if (session_status() === PHP_SESSION_NONE) {
                         </span>
                         <span class="gc-nav-contador" id="contador-trash"></span>
                     </button>
+
+                    <div class="mt-auto pt-3 px-2 border-top text-muted fs-2 flex items-center gap-2" id="gc-sync-estado-carpeta" aria-live="polite">
+                        <i class="ph ph-clock-counter-clockwise shrink-0"></i>
+                        <span class="text-truncate" id="gc-sync-texto-carpeta">Sin actualizar</span>
+                    </div>
                 </nav>
             </aside>
 
@@ -94,7 +99,7 @@ if (session_status() === PHP_SESSION_NONE) {
             <div class="flex-1 min-h-0 flex flex-column overflow-hidden gap-2" id="contenedor-principal">
 
                 <!-- Barra de Búsqueda Redondeada Estilo Google -->
-                <div class="w-p-100 flex items-center gap-2 px-3 gc-search-pill shrink-0" id="viewer-toolbar" role="search">
+                <div class="w-p-100 flex items-center gap-2 px-3 gc-search-pill shrink-0 bg-white rounded-8" id="viewer-toolbar" role="search">
                     <i class="ph ph-magnifying-glass fs-5 text-gray-600 shrink-0"></i>
                     <input type="text" name="busqueda_correo" class="w-p-100 bg-transparent border-0"
                         placeholder="Buscar en el correo" autocomplete="off" maxlength="200" id="buscador-correo"
@@ -126,7 +131,7 @@ if (session_status() === PHP_SESSION_NONE) {
 
                                 <!-- Estado Normal: Contador + Chips de Filtros -->
                                 <div class="col-gap-2 items-center flex flex-wrap row-gap-2" id="barra-filtros-normal">
-                                    <span class="rounded-8 bg-brand-soft px-2 h-30 flex items-center justify-center text-brand-blue fw-600 lh-1" id="contador-total">
+                                    <span class="rounded-8 bg-brand-soft p-2 h-30 flex items-center justify-center text-brand-blue fw-600 lh-1 h-35" id="contador-total">
                                         0
                                     </span>
 
@@ -150,7 +155,7 @@ if (session_status() === PHP_SESSION_NONE) {
                                 </div>
 
                                 <!-- Estado Selección: Barra Flotante de Acciones Masivas -->
-                                <div class="bg-gray-200 col-gap-2 w-p-100 h-30 rounded-md items-center px-2 flex z-index-10 d-none" id="barra-seleccion">
+                                <div class="bg-gray-200 col-gap-2 w-p-100 h-30 rounded-md items-center px-2 flex z-index-10 d-none" id="barra-seleccion-correo">
 
                                     <div id="contador-container" class="flex items-center h-p-100">
                                         <span class="rounded-8 bg-brand-soft px-2 h-30 flex items-center justify-center text-brand-blue fw-600 lh-1" id="contador-seleccion">
@@ -174,11 +179,11 @@ if (session_status() === PHP_SESSION_NONE) {
 
                             <!-- Selector de Vista (Lista / Tarjetas) -->
                             <div class="gc-vista-toggle shrink-0">
-                                <button type="button" class="btn btn-ghost rounded-full flex-center shrink-0 w-30 h-30"
+                                <button type="button" class="btn btn-option rounded-full flex-center shrink-0 w-30 h-30 text-brand"
                                     id="boton-vista-lista" title="Vista lista" aria-label="Vista lista">
                                     <i class="vf-ic_fluent_text_bullet_list_ltr_24_filled fs-6"></i>
                                 </button>
-                                <button type="button" class="btn btn-ghost activo rounded-full flex-center shrink-0 w-30 h-30"
+                                <button type="button" class="btn btn-option rounded-full flex-center shrink-0 w-30 h-30 text-brand"
                                     id="boton-vista-tarjetas" title="Vista tarjetas" aria-label="Vista tarjetas">
                                     <i class="vf-ic_fluent_grid_24_filled fs-6"></i>
                                 </button>
@@ -201,17 +206,17 @@ if (session_status() === PHP_SESSION_NONE) {
 
                             <div class="gc-paginador-der">
                                 <div class="gc-paginador-nav">
-                                    <button type="button" class="gc-paginador-btn" id="gc-pag-primera" title="Primera página" aria-label="Primera página" disabled>
+                                    <button type="button" class="gc-paginador-btn btn btn-secondary" id="gc-pag-primera" title="Primera página" aria-label="Primera página" disabled>
                                         <i class="ph ph-caret-double-left"></i>
                                     </button>
-                                    <button type="button" class="gc-paginador-btn" id="gc-pag-anterior" title="Página anterior" aria-label="Página anterior" disabled>
+                                    <button type="button" class="gc-paginador-btn btn btn-secondary" id="gc-pag-anterior" title="Página anterior" aria-label="Página anterior" disabled>
                                         <i class="ph ph-caret-left"></i>
                                     </button>
                                     <div id="gc-pag-numeros" class="flex items-center gap-1"></div>
-                                    <button type="button" class="gc-paginador-btn" id="gc-pag-siguiente" title="Página siguiente" aria-label="Página siguiente" disabled>
+                                    <button type="button" class="gc-paginador-btn btn btn-secondary" id="gc-pag-siguiente" title="Página siguiente" aria-label="Página siguiente" disabled>
                                         <i class="ph ph-caret-right"></i>
                                     </button>
-                                    <button type="button" class="gc-paginador-btn" id="gc-pag-ultima" title="Última página" aria-label="Última página" disabled>
+                                    <button type="button" class="gc-paginador-btn btn btn-secondary" id="gc-pag-ultima" title="Última página" aria-label="Última página" disabled>
                                         <i class="ph ph-caret-double-right"></i>
                                     </button>
                                 </div>
@@ -244,7 +249,7 @@ if (session_status() === PHP_SESSION_NONE) {
                         <div class="flex items-center justify-between flex-wrap gap-2">
                             <div class="flex items-center gap-2 min-w-0">
                                 <span class="gc-avatar shrink-0 inline-flex items-center justify-center rounded-circle text-white fw-600 fs-4"
-                                      id="gc-visor-avatar" style="width: 36px; height: 36px;">?</span>
+                                    id="gc-visor-avatar" style="width: 36px; height: 36px;">?</span>
                                 <div class="min-w-0">
                                     <div class="fs-4 fw-600 text-truncate" id="gc-visor-remitente"></div>
                                     <div class="fs-3 text-gray-500 text-truncate" id="gc-visor-para"></div>
@@ -268,6 +273,7 @@ if (session_status() === PHP_SESSION_NONE) {
     <script src="../../js/components/pages/views/correo/bandeja.format.js"></script>
     <script src="../../js/components/pages/views/correo/bandeja.render.js"></script>
     <script src="../../js/components/pages/views/correo/bandeja.sync.js"></script>
+    <script src="../../js/components/pages/views/correo/bandeja.visor.js"></script>
     <script src="../../js/components/pages/views/correo/bandeja.ui.js"></script>
 </body>
 

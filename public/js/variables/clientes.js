@@ -106,7 +106,8 @@ window.filtrosAdicionales = {
     habilitado: 1
 };
 
-window.opcionesClienteHabilitado = [{
+window.opcionesClienteHabilitado = [
+    {
         texto: 'Información básica',
         icono: 'vf-ic_fluent_person_edit_24_filled text-brand-blue', // Icono específico de persona/edición
         permiso: 'editar_clientes',
@@ -123,6 +124,14 @@ window.opcionesClienteHabilitado = [{
         icono: 'vf-ic_fluent_call_24_filled text-brand-blue', // Icono de llamada/contacto
         permiso: 'editar_clientes',
         callback: (id) => EditarCliente(id, 'contacto')
+    },
+    {
+        texto: 'Enviar mensaje',
+        icono: 'vf-ic_fluent_mail_24_filled text-brand-blue',
+        permiso: 'enviar_correo',
+        callback: (id) => {
+            ObtenerInformacionClientePorId(id);
+        }
     },
     {
         texto: 'Ver Historial',

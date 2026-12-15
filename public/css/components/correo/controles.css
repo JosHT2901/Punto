@@ -3,59 +3,22 @@
    Barra de selección, botones de acción, destacar y paginador
    ============================================= */
 
-/* ---------- Barra de selección (estilo "píldora" flotante) ---------- */
-#barra-seleccion {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    box-sizing: border-box;
-    max-width: 100%;
-    padding: 0 6px; /* la altura (30px) la fija la utilidad h-30 */
-    border-radius: 999px;
-    background: rgba(255, 255, 255, 0.78);
-    -webkit-backdrop-filter: blur(10px) saturate(160%);
-    backdrop-filter: blur(10px) saturate(160%);
-    border: 1px solid rgba(37, 99, 235, 0.2);
-    box-shadow:
-        0 6px 18px rgba(37, 99, 235, 0.12),
-        0 1px 3px rgba(15, 23, 42, 0.06),
-        inset 0 1px 0 rgba(255, 255, 255, 0.9);
-    animation: gc-barra-entrada 0.18s ease-out;
-}
-
 @keyframes gc-barra-entrada {
     from { opacity: 0; transform: translateY(-4px) scale(0.98); }
     to   { opacity: 1; transform: translateY(0) scale(1); }
 }
 
 @media (prefers-reduced-motion: reduce) {
-    #barra-seleccion {
+    #barra-seleccion-correo {
         animation: none;
     }
 }
 
 /* El display:flex de arriba pisaba a .d-none (un ID gana a una clase) */
-#barra-seleccion.d-none {
+#barra-seleccion-correo.d-none {
     display: none !important;
 }
 
-/* Checkbox maestro: sin caja propia, solo un halo al pasar el cursor */
-#barra-seleccion .gc-seleccion-todos-wrap {
-    box-sizing: border-box;
-    height: 30px;
-    padding: 0 8px;
-    flex-shrink: 0;
-    border: 0;
-    border-radius: 999px;
-    background: transparent;
-    box-shadow: none;
-    transform: none;
-}
-
-#barra-seleccion .gc-seleccion-todos-wrap:hover {
-    background: rgba(37, 99, 235, 0.08);
-    transform: none;
-}
 
 /* Contador: píldora con degradado */
 #contador-seleccion {
@@ -74,7 +37,7 @@
 }
 
 /* Separador fino entre el contador y las acciones */
-#barra-seleccion #acciones-masivas-container::before {
+#barra-seleccion-correo #acciones-masivas-container::before {
     content: '';
     width: 1px;
     height: 16px;
@@ -82,37 +45,9 @@
     background: rgba(37, 99, 235, 0.22);
 }
 
-/* ---------- Botones de acción ---------- */
-#barra-seleccion .btn,
-#barra-filtros-normal .btn,
-.gc-btn-accion {
-    box-sizing: border-box;
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    max-width: 100%;
-    border-radius: 10px;
-    font-weight: 600;
-    font-size: 0.82rem;
-    line-height: 1.2;
-    white-space: nowrap;
-    padding: 5px 10px;
-    border: 1px solid #cbd5e1;
-    color: #1e293b;
-    transition: all 0.16s ease;
-}
 
-#barra-seleccion .btn:hover:not(:disabled),
-#barra-filtros-normal .btn:hover:not(:disabled),
-.gc-btn-accion:hover:not(:disabled) {
-    background: linear-gradient(180deg, #f8fafc 0%, #f1f5f9 100%);
-    border-color: #94a3b8;
-    color: #0f172a;
-    transform: translateY(-1px);
-    box-shadow: 0 4px 10px rgba(15, 23, 42, 0.08);
-}
 
-#barra-seleccion .btn:active:not(:disabled),
+#barra-seleccion-correo .btn:active:not(:disabled),
 #barra-filtros-normal .btn:active:not(:disabled),
 .gc-btn-accion:active:not(:disabled) {
     transform: translateY(0);
@@ -120,7 +55,7 @@
 }
 
 /* Botones de la barra de selección: solo icono, circulares de 30x30 (w-30 h-30 mandan en el tamaño) */
-#barra-seleccion .btn {
+#barra-seleccion-correo .btn {
     box-sizing: border-box;
     width: 30px;
     height: 30px;
@@ -135,56 +70,41 @@
     box-shadow: none;
 }
 
-#barra-seleccion .btn i {
+#barra-seleccion-correo .btn i {
     color: inherit;
 }
 
 /* Hover / active con más peso para ganarle a las reglas compartidas de arriba */
-#barra-seleccion #acciones-masivas-container .btn:hover:not(:disabled) {
+#barra-seleccion-correo #acciones-masivas-container .btn:hover:not(:disabled) {
     background: rgba(15, 23, 42, 0.07);
     color: #0f172a;
     transform: none;
     box-shadow: none;
 }
 
-#barra-seleccion #acciones-masivas-container #boton-marcar-leidos-seleccionados:hover:not(:disabled) {
+#barra-seleccion-correo #acciones-masivas-container #boton-marcar-leidos-seleccionados:hover:not(:disabled) {
     background: rgba(37, 99, 235, 0.12);
     color: #1d4ed8;
 }
 
-#barra-seleccion #acciones-masivas-container #boton-eliminar-seleccionados:hover:not(:disabled) {
+#barra-seleccion-correo #acciones-masivas-container #boton-eliminar-seleccionados:hover:not(:disabled) {
     background: rgba(220, 38, 38, 0.12);
     color: #dc2626;
 }
 
-#barra-seleccion #acciones-masivas-container .btn:active:not(:disabled) {
+#barra-seleccion-correo #acciones-masivas-container .btn:active:not(:disabled) {
     transform: scale(0.92);
     box-shadow: none;
 }
 
-#barra-seleccion .btn:focus-visible {
+#barra-seleccion-correo .btn:focus-visible {
     outline: 2px solid rgba(37, 99, 235, 0.55);
     outline-offset: 1px;
 }
 
-#barra-seleccion .btn:disabled {
+#barra-seleccion-correo .btn:disabled {
     opacity: 0.4;
     cursor: not-allowed;
-}
-
-/* Botón principal (Nuevo correo) */
-#btn-nuevo-correo {
-    background: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%) !important;
-    border-color: #1d4ed8 !important;
-    color: #ffffff !important;
-    box-shadow: 0 4px 12px rgba(37, 99, 235, 0.28) !important;
-}
-
-#btn-nuevo-correo:hover:not(:disabled) {
-    background: linear-gradient(135deg, #1d4ed8 0%, #1e40af 100%) !important;
-    border-color: #1e40af !important;
-    color: #ffffff !important;
-    box-shadow: 0 6px 16px rgba(37, 99, 235, 0.36) !important;
 }
 
 /* Botón destacar dentro de la fila */
@@ -206,7 +126,6 @@
     gap: 12px;
     padding: 8px 14px;
     margin-top: 2px;
-    background: linear-gradient(180deg, #f8faff 0%, #f1f5fb 100%);
     border: 1px solid #dfe6f2;
     border-radius: 14px;
     font-size: 12.5px;
@@ -246,15 +165,9 @@
     gap: 8px;
     padding: 2px 6px 2px 10px;
     border-radius: 999px;
-    background-color: var(--gc-superficie);
-    border: 1px solid #dde3ee;
 }
 
-/* Selector de límite (CustomSelect) */
-#gc-select-limite-wrap .custom-select {
-    min-width: 76px;
-    height: 28px;
-}
+
 
 #gc-select-limite-wrap .custom-select-trigger {
     height: 28px !important;
@@ -286,52 +199,9 @@
     max-width: 100%;
     gap: 4px;
     padding: 3px;
-    background-color: var(--gc-superficie);
     border: 1px solid #dde3ee;
     border-radius: 999px;
 }
 
-.gc-paginador-btn {
-    box-sizing: border-box;
-    line-height: 1;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    min-width: 32px;
-    height: 32px;
-    padding: 0 9px;
-    border-radius: 9px;
-    border: 1px solid #cbd5e1;
-    background: linear-gradient(180deg, #ffffff 0%, #f8fafc 100%);
-    color: #334155;
-    font-size: 0.8rem;
-    font-weight: 600;
-    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
-    cursor: pointer;
-    transition: all 0.15s ease;
-}
 
-.gc-paginador-btn:hover:not(:disabled) {
-    background: #f1f5f9;
-    border-color: #94a3b8;
-    color: #0f172a;
-    transform: translateY(-1px);
-}
 
-/* Corrección: antes iba antes del :hover y nunca se aplicaba */
-.gc-paginador-btn:active:not(:disabled) {
-    transform: scale(0.96);
-}
-
-.gc-paginador-btn.is-active {
-    background: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%);
-    border-color: #1d4ed8;
-    color: #ffffff;
-    box-shadow: 0 3px 10px rgba(37, 99, 235, 0.3);
-}
-
-.gc-paginador-btn:disabled {
-    opacity: 0.45;
-    cursor: not-allowed;
-    box-shadow: none;
-}

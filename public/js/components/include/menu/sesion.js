@@ -45,7 +45,7 @@ const UserSessionMenuComponent = {
         $(document).off('click', self.selectors.linkPerfil)
             .on('click', self.selectors.linkPerfil, function(e) {
                 e.preventDefault();
-                window.location.href = "perfil.php";
+                window.location.href = "mi.perfil.php";
                 self.cerrarMenu();
             });
 

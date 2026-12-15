@@ -44,11 +44,17 @@ trait IonosSincronizacionTrait
             }
 
             foreach ($uidsNuevos as $uid) {
-                $mensaje = $this->obtenerMensajePorUid((int) $uid, $carpetaSlug);
-                if ($mensaje === null) {
+                $uidInt = (int) $uid;
+                if ($uidInt <= 0) {
                     continue;
                 }
 
+                $mensaje = $this->obtenerMensajePorUid($uidInt, $carpetaSlug);
+                if (!is_array($mensaje) || empty($mensaje)) {
+                    continue;
+                }
+
+                $mensaje['imap_uid'] = (int) ($mensaje['imap_uid'] ?? $uidInt);
                 $resultadoGuardado = $this->guardarMensajeEnBd($usuarioId, $carpetaSlug, $mensaje);
                 if ($resultadoGuardado === 'insertado') {
                     $insertados++;
@@ -56,8 +62,8 @@ trait IonosSincronizacionTrait
                     $actualizados++;
                 }
 
-                if ((int) $uid > $maxUidProcesado) {
-                    $maxUidProcesado = (int) $uid;
+                if ($uidInt > $maxUidProcesado) {
+                    $maxUidProcesado = $uidInt;
                 }
             }
 
@@ -73,6 +79,10 @@ trait IonosSincronizacionTrait
         } catch (\Throwable $e) {
             $this->registrarEstadoSync($usuarioId, $carpetaSlug, $maxUidProcesado, 'error', $e->getMessage());
             throw $e;
+        } finally {
+            if (method_exists($this, 'cerrar')) {
+                $this->cerrar();
+            }
         }
     }
 
@@ -96,15 +106,16 @@ trait IonosSincronizacionTrait
             try {
                 $res = $this->sincronizarCarpeta($usuarioId, $slug, $limite, $forzarTodo);
                 $porCarpeta[$slug] = $res;
-                $insertados += (int) $res['insertados'];
-                $actualizados += (int) $res['actualizados'];
+                $insertados += (int) ($res['insertados'] ?? 0);
+                $actualizados += (int) ($res['actualizados'] ?? 0);
             } catch (\Throwable $e) {
                 $errores[$slug] = $e->getMessage();
-                $this->cerrar();
             }
         }
 
-        $this->cerrar();
+        if (method_exists($this, 'cerrar')) {
+            $this->cerrar();
+        }
 
         return [
             'insertados'   => $insertados,
@@ -119,16 +130,27 @@ trait IonosSincronizacionTrait
      */
     private function obtenerUidsNuevos(int $ultimoUid): array
     {
-        if ($this->conexion === null) {
+        if ($this->conexion === null || $ultimoUid < 0) {
             return [];
         }
 
-        $estado = @imap_status($this->conexion, (string) $this->rutaActual, SA_UIDNEXT);
-        if ($estado !== false && isset($estado->uidnext) && ((int) $estado->uidnext - 1) <= $ultimoUid) {
-            return [];
+        $desdeUid = $ultimoUid + 1;
+        $busqueda = @imap_search($this->conexion, 'UID ' . $desdeUid . ':*', SE_UID);
+
+        if (is_array($busqueda)) {
+            $uids = [];
+            foreach ($busqueda as $uidRaw) {
+                $uid = (int) $uidRaw;
+                if ($uid > $ultimoUid) {
+                    $uids[] = $uid;
+                }
+            }
+            $uids = array_values(array_unique($uids));
+            sort($uids, SORT_NUMERIC);
+            return $uids;
         }
 
-        $overview = @imap_fetch_overview($this->conexion, ($ultimoUid + 1) . ':*', FT_UID);
+        $overview = @imap_fetch_overview($this->conexion, $desdeUid . ':*', FT_UID);
         $uids = [];
         foreach (is_array($overview) ? $overview : [] as $o) {
             $uid = (int) ($o->uid ?? 0);
@@ -136,6 +158,7 @@ trait IonosSincronizacionTrait
                 $uids[] = $uid;
             }
         }
+        $uids = array_values(array_unique($uids));
         sort($uids, SORT_NUMERIC);
 
         return $uids;
@@ -143,16 +166,20 @@ trait IonosSincronizacionTrait
 
     private function guardarMensajeEnBd(int $usuarioId, string $carpetaSlug, array $msg): string
     {
+        $imapUid = (int) ($msg['imap_uid'] ?? 0);
         $filasExistentes = Consultar_PDO(
             'SELECT id FROM correo_ionos_mensajes WHERE usuario_id = :usuario_id AND carpeta = :carpeta AND imap_uid = :imap_uid LIMIT 1',
             [
                 ':usuario_id' => $usuarioId,
                 ':carpeta'    => $carpetaSlug,
-                ':imap_uid'   => $msg['imap_uid'],
+                ':imap_uid'   => $imapUid,
             ]
         );
 
         $accion = 'insertado';
+        $leidoValor = !empty($msg['leido']) ? 1 : 0;
+        $destacadoValor = !empty($msg['destacado']) ? 1 : 0;
+        $tieneAdjuntosValor = !empty($msg['tiene_adjuntos']) || !empty($msg['archivos']) ? 1 : 0;
 
         if (!empty($filasExistentes) && isset($filasExistentes[0]['id'])) {
             $mensajeId = (int) $filasExistentes[0]['id'];
@@ -169,26 +196,27 @@ trait IonosSincronizacionTrait
                      snippet = :snippet,
                      cuerpo_html = :cuerpo_html,
                      cuerpo_texto = :cuerpo_texto,
-                     leido = :leido,
-                     destacado = :destacado,
+                     leido = CASE WHEN leido = 1 THEN 1 ELSE :leido END,
+                     destacado = CASE WHEN destacado = 1 THEN 1 ELSE :destacado END,
                      tiene_adjuntos = :tiene_adjuntos,
                      fecha_mensaje = :fecha_mensaje
-                 WHERE id = :id',
+                 WHERE id = :id AND usuario_id = :usuario_id',
                 [
                     ':id'             => $mensajeId,
-                    ':message_id'     => $msg['message_id'],
-                    ':de_texto'       => $msg['de_texto'],
-                    ':de_email'       => $msg['de_email'],
-                    ':para_texto'     => $msg['para_texto'],
-                    ':cc_texto'       => $msg['cc_texto'],
-                    ':asunto'         => $msg['asunto'],
-                    ':snippet'        => $msg['snippet'],
-                    ':cuerpo_html'    => $msg['cuerpo_html'],
-                    ':cuerpo_texto'   => $msg['cuerpo_texto'],
-                    ':leido'          => $msg['leido'],
-                    ':destacado'      => $msg['destacado'],
-                    ':tiene_adjuntos' => $msg['tiene_adjuntos'],
-                    ':fecha_mensaje'  => $msg['fecha_mensaje'],
+                    ':usuario_id'     => $usuarioId,
+                    ':message_id'     => (string) ($msg['message_id'] ?? ''),
+                    ':de_texto'       => (string) ($msg['de_texto'] ?? ''),
+                    ':de_email'       => (string) ($msg['de_email'] ?? ''),
+                    ':para_texto'     => (string) ($msg['para_texto'] ?? ''),
+                    ':cc_texto'       => (string) ($msg['cc_texto'] ?? ''),
+                    ':asunto'         => (string) ($msg['asunto'] ?? ''),
+                    ':snippet'        => (string) ($msg['snippet'] ?? ''),
+                    ':cuerpo_html'    => (string) ($msg['cuerpo_html'] ?? ''),
+                    ':cuerpo_texto'   => (string) ($msg['cuerpo_texto'] ?? ''),
+                    ':leido'          => $leidoValor,
+                    ':destacado'      => $destacadoValor,
+                    ':tiene_adjuntos' => $tieneAdjuntosValor,
+                    ':fecha_mensaje'  => $msg['fecha_mensaje'] ?? null,
                 ]
             );
 
@@ -211,26 +239,29 @@ trait IonosSincronizacionTrait
                 [
                     ':usuario_id'     => $usuarioId,
                     ':carpeta'        => $carpetaSlug,
-                    ':imap_uid'       => $msg['imap_uid'],
-                    ':message_id'     => $msg['message_id'],
-                    ':de_texto'       => $msg['de_texto'],
-                    ':de_email'       => $msg['de_email'],
-                    ':para_texto'     => $msg['para_texto'],
-                    ':cc_texto'       => $msg['cc_texto'],
-                    ':asunto'         => $msg['asunto'],
-                    ':snippet'        => $msg['snippet'],
-                    ':cuerpo_html'    => $msg['cuerpo_html'],
-                    ':cuerpo_texto'   => $msg['cuerpo_texto'],
-                    ':leido'          => $msg['leido'],
-                    ':destacado'      => $msg['destacado'],
-                    ':tiene_adjuntos' => $msg['tiene_adjuntos'],
-                    ':fecha_mensaje'  => $msg['fecha_mensaje'],
+                    ':imap_uid'       => $imapUid,
+                    ':message_id'     => (string) ($msg['message_id'] ?? ''),
+                    ':de_texto'       => (string) ($msg['de_texto'] ?? ''),
+                    ':de_email'       => (string) ($msg['de_email'] ?? ''),
+                    ':para_texto'     => (string) ($msg['para_texto'] ?? ''),
+                    ':cc_texto'       => (string) ($msg['cc_texto'] ?? ''),
+                    ':asunto'         => (string) ($msg['asunto'] ?? ''),
+                    ':snippet'        => (string) ($msg['snippet'] ?? ''),
+                    ':cuerpo_html'    => (string) ($msg['cuerpo_html'] ?? ''),
+                    ':cuerpo_texto'   => (string) ($msg['cuerpo_texto'] ?? ''),
+                    ':leido'          => $leidoValor,
+                    ':destacado'      => $destacadoValor,
+                    ':tiene_adjuntos' => $tieneAdjuntosValor,
+                    ':fecha_mensaje'  => $msg['fecha_mensaje'] ?? null,
                 ],
                 true
             );
         }
 
         foreach (($msg['archivos'] ?? []) as $archivo) {
+            if (!is_array($archivo)) {
+                continue;
+            }
             Consultar_PDO(
                 'INSERT INTO correo_ionos_adjuntos (
                     mensaje_id, nombre_original, nombre_guardado,
@@ -243,14 +274,14 @@ trait IonosSincronizacionTrait
                 )',
                 [
                     ':mensaje_id'      => $mensajeId,
-                    ':nombre_original' => $archivo['nombre_original'],
-                    ':nombre_guardado' => $archivo['nombre_guardado'],
-                    ':ruta_relativa'   => $archivo['ruta_relativa'],
-                    ':url_publica'     => ($archivo['url_publica'] ?? '') !== '' ? $archivo['url_publica'] : null,
-                    ':mime_type'       => $archivo['mime_type'],
+                    ':nombre_original' => (string) ($archivo['nombre_original'] ?? 'Adjunto'),
+                    ':nombre_guardado' => (string) ($archivo['nombre_guardado'] ?? ''),
+                    ':ruta_relativa'   => (string) ($archivo['ruta_relativa'] ?? ''),
+                    ':url_publica'     => ($archivo['url_publica'] ?? '') !== '' ? (string) $archivo['url_publica'] : null,
+                    ':mime_type'       => (string) ($archivo['mime_type'] ?? 'application/octet-stream'),
                     ':tamano_bytes'    => (int) ($archivo['tamano_bytes'] ?? 0),
                     ':es_inline'       => !empty($archivo['es_inline']) ? 1 : 0,
-                    ':cid'             => ($archivo['cid'] ?? '') !== '' ? $archivo['cid'] : null,
+                    ':cid'             => ($archivo['cid'] ?? '') !== '' ? (string) $archivo['cid'] : null,
                 ]
             );
         }

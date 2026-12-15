@@ -20,6 +20,14 @@
         '#7c3aed', '#0891b2', '#db2777', '#475569'
     ];
 
+    ns.tienePermisoCorreo = function tienePermisoCorreo(permiso) {
+        if (!permiso) return true;
+        if (window.PermisosService && typeof window.PermisosService.tienePermiso === 'function') {
+            return Boolean(window.PermisosService.tienePermiso(permiso));
+        }
+        return true;
+    };
+
     ns.leerUrlInicial = function leerUrlInicial() {
         const params = new URLSearchParams(window.location.search);
         const carpetaParam = String(params.get('carpeta') || 'inbox').toLowerCase();
@@ -40,7 +48,7 @@
             filtro: ns.FILTROS_VALIDOS.includes(filtroParam) ? filtroParam : 'todos',
             vista: vistaInicial,
             pagina: Number.isFinite(paginaParam) && paginaParam > 0 ? paginaParam : 1,
-            limite: ns.LIMITES_VALIDOS.includes(limiteParam) ? limiteParam : 24,
+            limite: Number.isFinite(limiteParam) && ns.LIMITES_VALIDOS.includes(limiteParam) ? limiteParam : 24,
             buscar: qParam
         };
     };
@@ -68,21 +76,31 @@
         adjuntosVisor: []
     };
 
+    ns.obtenerLimiteSeguro = function obtenerLimiteSeguro() {
+        const lim = Number(ns.estadoUI.limite);
+        if (Number.isFinite(lim) && lim > 0) {
+            return lim;
+        }
+        ns.estadoUI.limite = 24;
+        return 24;
+    };
+
     ns.establecerValorCustomSelectLimite = function establecerValorCustomSelectLimite(limite) {
+        const limSeguro = Number.isFinite(Number(limite)) && Number(limite) > 0 ? Number(limite) : 24;
         const $el = $(ns.SELECTOR_LIMITE);
         if (!$el.length) return;
 
         if ($el.is('select')) {
-            if (parseInt($el.val(), 10) !== limite) {
-                $el.val(String(limite));
+            if (parseInt($el.val(), 10) !== limSeguro) {
+                $el.val(String(limSeguro));
             }
             return;
         }
 
         if (window.CustomSelect && typeof window.CustomSelect.getValue === 'function') {
             const actual = parseInt(window.CustomSelect.getValue(ns.SELECTOR_LIMITE), 10);
-            if (actual !== limite) {
-                window.CustomSelect.setValue(ns.SELECTOR_LIMITE, String(limite), false);
+            if (actual !== limSeguro) {
+                window.CustomSelect.setValue(ns.SELECTOR_LIMITE, String(limSeguro), false);
             }
         }
     };
@@ -91,24 +109,28 @@
         const $wrap = $('#gc-select-limite-wrap');
         if (!$wrap.length) return;
 
+        const limiteActual = ns.obtenerLimiteSeguro();
+
         if (typeof InsertarCustomSelect === 'function' && !$(ns.SELECTOR_LIMITE).length) {
             InsertarCustomSelect({
                 contenedor: '#gc-select-limite-wrap',
                 id: 'gc-select-limite',
-                placeholder: String(ns.estadoUI.limite),
+                placeholder: String(limiteActual),
                 buscador: false,
                 opciones: ns.LIMITES_VALIDOS.map((n) => ({
                     value: String(n),
                     text: String(n),
-                    selected: n === ns.estadoUI.limite
+                    selected: n === limiteActual
                 })),
                 onChange: function (valor) {
-                    ns.manejarCambioLimite(valor);
+                    if (typeof ns.manejarCambioLimite === 'function') {
+                        ns.manejarCambioLimite(valor);
+                    }
                 }
             });
         } else if (!$(ns.SELECTOR_LIMITE).length) {
             const opts = ns.LIMITES_VALIDOS.map((n) =>
-                `<option value="${n}" ${n === ns.estadoUI.limite ? 'selected' : ''}>${n}</option>`
+                `<option value="${n}" ${n === limiteActual ? 'selected' : ''}>${n}</option>`
             ).join('');
             $wrap.html(`<select id="gc-select-limite" class="gc-paginador-select">${opts}</select>`);
         }
@@ -120,7 +142,7 @@
         url.searchParams.set('filtro', ns.estadoUI.filtro);
         url.searchParams.set('vista', ns.estadoUI.vista);
         url.searchParams.set('pagina', String(ns.estadoUI.pagina));
-        url.searchParams.set('limite', String(ns.estadoUI.limite));
+        url.searchParams.set('limite', String(ns.obtenerLimiteSeguro()));
 
         if (ns.estadoUI.buscar) {
             url.searchParams.set('q', ns.estadoUI.buscar);
@@ -137,7 +159,7 @@
                 filtro: ns.estadoUI.filtro,
                 vista: ns.estadoUI.vista,
                 pagina: ns.estadoUI.pagina,
-                limite: ns.estadoUI.limite,
+                limite: ns.obtenerLimiteSeguro(),
                 buscar: ns.estadoUI.buscar
             };
             if (usarPush) {
@@ -149,8 +171,8 @@
     };
 
     ns.aplicarControlesDeEstado = function aplicarControlesDeEstado() {
-        $('#contenedor-filtros .gc-nav-item').removeClass('is-active activo');
-        const $btnCarpeta = $(`#contenedor-filtros .gc-nav-item[data-carpeta="${ns.estadoUI.carpeta}"]`);
+        $('#contenedor-filtros-correo .gc-nav-item').removeClass('is-active activo');
+        const $btnCarpeta = $(`#contenedor-filtros-correo .gc-nav-item[data-carpeta="${ns.estadoUI.carpeta}"]`);
         if ($btnCarpeta.length) {
             $btnCarpeta.addClass('is-active');
         } else {
@@ -169,7 +191,7 @@
         $('#boton-vista-lista').toggleClass('activo', esLista);
         $('#boton-vista-tarjetas').toggleClass('activo', !esLista);
 
-        ns.establecerValorCustomSelectLimite(ns.estadoUI.limite);
+        ns.establecerValorCustomSelectLimite(ns.obtenerLimiteSeguro());
 
         if ($('#buscador-correo').val() !== ns.estadoUI.buscar) {
             $('#buscador-correo').val(ns.estadoUI.buscar);
@@ -178,11 +200,12 @@
     };
 
     ns.obtenerTotalItems = function obtenerTotalItems(listaFiltrada) {
-        const filtroActivo = ns.estadoUI.filtro !== 'todos';
-        if (!filtroActivo && ns.estadoUI.totalServidor !== null && ns.estadoUI.totalServidor >= listaFiltrada.length) {
-            return ns.estadoUI.totalServidor;
+        const items = Array.isArray(listaFiltrada) ? listaFiltrada : [];
+        const hayFiltroLocal = ns.estadoUI.filtro !== 'todos' || Boolean(String(ns.estadoUI.buscar || '').trim());
+        if (!hayFiltroLocal && ns.estadoUI.totalServidor !== null && ns.estadoUI.totalServidor >= items.length) {
+            return Number(ns.estadoUI.totalServidor);
         }
-        return listaFiltrada.length;
+        return items.length;
     };
 
     ns.construirBotonesPaginas = function construirBotonesPaginas(totalPaginas, actual) {
@@ -208,7 +231,7 @@
 
             const $btn = $('<button>', {
                 type: 'button',
-                class: 'gc-paginador-btn' + (item === actual ? ' is-active' : ''),
+                class: 'btn btn-secondary gc-paginador-btn fw-700' + (item === actual ? ' activo' : ''),
                 text: String(item),
                 'aria-label': 'Ir a página ' + item,
                 'data-pagina': item
@@ -221,6 +244,7 @@
     ns.actualizarPaginador = function actualizarPaginador(totalItems) {
         const $paginador = $('#gc-paginador');
         const total = Number(totalItems) || 0;
+        const limite = ns.obtenerLimiteSeguro();
 
         if (total <= 0) {
             $('#gc-paginador-rango').text('0–0 de 0');
@@ -230,7 +254,7 @@
             return;
         }
 
-        const totalPaginas = Math.max(1, Math.ceil(total / ns.estadoUI.limite));
+        const totalPaginas = Math.max(1, Math.ceil(total / limite));
         if (ns.estadoUI.pagina > totalPaginas) {
             ns.estadoUI.pagina = totalPaginas;
         }
@@ -238,8 +262,8 @@
             ns.estadoUI.pagina = 1;
         }
 
-        const inicio = (ns.estadoUI.pagina - 1) * ns.estadoUI.limite;
-        const fin = Math.min(inicio + ns.estadoUI.limite, total);
+        const inicio = (ns.estadoUI.pagina - 1) * limite;
+        const fin = Math.min(inicio + limite, total);
 
         $('#gc-paginador-rango').text(`${inicio + 1}–${fin} de ${total}`);
         $('#gc-pag-primera, #gc-pag-anterior').prop('disabled', ns.estadoUI.pagina <= 1);

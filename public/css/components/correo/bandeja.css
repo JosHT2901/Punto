@@ -17,9 +17,7 @@
     gap: 6px;
 }
 
-.gc-filtro-chip,
-#boton-vista-lista,
-#boton-vista-tarjetas {
+.gc-filtro-chip{
     box-sizing: border-box;
     display: inline-flex;
     align-items: center;
@@ -43,18 +41,14 @@
     cursor: pointer;
 }
 
-.gc-filtro-chip:hover,
-#boton-vista-lista:hover,
-#boton-vista-tarjetas:hover {
+.gc-filtro-chip:hover {
     background-color: #f1f5f9;
     border-color: #cbd5e1;
     color: #0f172a;
 }
 
 /* El estado activo va después del hover para ganarle cuando coinciden */
-.gc-filtro-chip.is-active,
-#boton-vista-lista.activo,
-#boton-vista-tarjetas.activo {
+.gc-filtro-chip.is-active {
     background: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%);
     border-color: #1d4ed8;
     color: #ffffff;
@@ -77,7 +71,7 @@
 
 /* Corrección: antes el icono quedaba oscuro (#001d35) sobre el fondo azul del botón activo */
 .gc-vista-toggle .btn.activo i {
-    color: #ffffff;
+    color: var(--brand-600 ) !important;
 }
 
 /* ---------- Vista de tarjetas (rediseño moderno) ---------- */
@@ -88,7 +82,6 @@
     padding: 16px;
     align-content: start;
     overflow-x: hidden !important;
-    background-color: #f8fafc;
 }
 
 .gc-fila-tarjeta {
@@ -98,27 +91,17 @@
     justify-content: space-between;
     gap: 12px;
     padding: 15px 16px 14px;
-    min-height: 142px;
+    min-height: 162px;
     height: auto !important;
     max-height: none !important;
     width: 100%;
     background-color: #ffffff;
     border: 1px solid #e2e8f0;
     border-top: 3px solid transparent;
-    border-radius: 14px;
-    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04), 0 4px 12px rgba(15, 23, 42, 0.03);
     box-sizing: border-box;
     cursor: pointer;
     overflow: hidden;
     transition: background-color 0.16s ease, border-color 0.16s ease, box-shadow 0.2s ease, transform 0.16s ease;
-}
-
-.gc-fila-tarjeta:hover {
-    background-color: #ffffff !important;
-    border-color: #cbd5e1;
-    border-top-color: #93c5fd;
-    box-shadow: 0 10px 24px rgba(15, 23, 42, 0.08), 0 2px 6px rgba(37, 99, 235, 0.06);
-    transform: translateY(-2px);
 }
 
 /* Cabecera de tarjeta: remitente y fecha */
@@ -182,19 +165,6 @@
     color: #64748b;
 }
 
-/* Estado NO LEÍDO en tarjeta */
-.gc-fila-tarjeta.gc-no-leido {
-    background-color: #ffffff;
-    border-color: #bfdbfe;
-    border-top-color: #2563eb;
-    box-shadow: 0 2px 8px rgba(37, 99, 235, 0.07), 0 1px 2px rgba(15, 23, 42, 0.04);
-}
-
-.gc-fila-tarjeta.gc-no-leido:hover {
-    border-color: #93c5fd;
-    border-top-color: #1d4ed8;
-    box-shadow: 0 12px 26px rgba(37, 99, 235, 0.12);
-}
 
 .gc-fila-tarjeta.gc-no-leido .gc-remitente-col,
 .gc-fila-tarjeta.gc-no-leido .gc-asunto-texto {
@@ -232,7 +202,6 @@
     gap: 0;
     padding: 0 4px 12px;
     overflow-x: hidden !important;
-    background: var(--gc-superficie);
 }
 
 .gc-fila-lista {
@@ -523,104 +492,6 @@
     color: #3c4043;
 }
 
-/* ---------- Selección de filas, checkboxes y botones ---------- */
-.gc-seleccion-todos-wrap {
-    display: inline-flex;
-    align-items: center;
-    gap: 8px;
-    padding: 6px 12px;
-    border-radius: 10px;
-    background: linear-gradient(180deg, #ffffff 0%, #f8fafc 100%);
-    border: 1px solid #cbd5e1;
-    color: #334155;
-    font-weight: 600;
-    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.05);
-    transition: all 0.16s ease;
-}
-
-.gc-seleccion-todos-wrap:hover {
-    background: linear-gradient(180deg, #f8fafc 0%, #f1f5f9 100%);
-    border-color: #94a3b8;
-    color: #0f172a;
-    transform: translateY(-1px);
-}
-
-.gc-seleccion-todos-wrap--activa {
-    background: linear-gradient(135deg, #eff6ff 0%, #dbeafe 100%);
-    border-color: #60a5fa;
-    color: #1d4ed8;
-    box-shadow: 0 3px 10px rgba(37, 99, 235, 0.14);
-}
-
-.gc-check-correo,
-.gc-check-maestro {
-    width: 17px;
-    height: 17px;
-    border-radius: 5px;
-    border: 1.5px solid #94a3b8;
-    background-color: #ffffff;
-    cursor: pointer;
-    transition: all 0.15s ease;
-}
-
-.gc-check-correo:hover,
-.gc-check-maestro:hover {
-    border-color: #2563eb;
-    box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
-}
-
-.gc-check-correo:checked,
-.gc-check-maestro:checked,
-.gc-check-maestro:indeterminate {
-    background-color: #2563eb;
-    border-color: #2563eb;
-    box-shadow: 0 2px 6px rgba(37, 99, 235, 0.28);
-}
-
-.gc-fila-seleccionada {
-    background: linear-gradient(90deg, rgba(37, 99, 235, 0.11) 0%, rgba(59, 130, 246, 0.05) 100%) !important;
-    border-color: rgba(37, 99, 235, 0.45) !important;
-}
-
-.gc-fila-lista.gc-fila-seleccionada {
-    box-shadow: inset 4px 0 0 #2563eb, 0 2px 8px rgba(37, 99, 235, 0.08);
-}
-
-.gc-fila-tarjeta.gc-fila-seleccionada {
-    background-color: #eff6ff !important;
-    border-color: #3b82f6 !important;
-    border-top-color: #2563eb !important;
-    box-shadow: 0 8px 20px rgba(37, 99, 235, 0.14);
-    transform: translateY(-1px);
-}
-
-#barra-seleccion {
-    display: flex;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: 8px;
-    padding: 8px 12px;
-    border-radius: 12px;
-    background: linear-gradient(135deg, #eff6ff 0%, #f8fafc 100%);
-    border: 1px solid #bfdbfe;
-    box-shadow: 0 4px 12px rgba(37, 99, 235, 0.08);
-}
-
-#contador-seleccion {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    min-width: 24px;
-    height: 24px;
-    padding: 0 7px;
-    border-radius: 999px;
-    background: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%);
-    color: #ffffff;
-    font-size: 0.78rem;
-    font-weight: 700;
-    box-shadow: 0 2px 6px rgba(37, 99, 235, 0.3);
-}
-
 .gc-btn-accion {
     display: inline-flex;
     align-items: center;
@@ -661,20 +532,20 @@
 
 /* ---------- Scroll discreto ---------- */
 #contenedor-tarjetas,
-#contenedor-filtros,
+#contenedor-filtros-correo,
 #gc-visor-cuerpo-scroll {
     scrollbar-width: thin;
     scrollbar-color: #c4c7c5 transparent;
 }
 
 #contenedor-tarjetas::-webkit-scrollbar,
-#contenedor-filtros::-webkit-scrollbar,
+#contenedor-filtros-correo::-webkit-scrollbar,
 #gc-visor-cuerpo-scroll::-webkit-scrollbar {
     width: 10px;
 }
 
 #contenedor-tarjetas::-webkit-scrollbar-thumb,
-#contenedor-filtros::-webkit-scrollbar-thumb,
+#contenedor-filtros-correo::-webkit-scrollbar-thumb,
 #gc-visor-cuerpo-scroll::-webkit-scrollbar-thumb {
     background-color: #c4c7c5;
     border-radius: 10px;
@@ -683,7 +554,7 @@
 }
 
 #contenedor-tarjetas::-webkit-scrollbar-thumb:hover,
-#contenedor-filtros::-webkit-scrollbar-thumb:hover,
+#contenedor-filtros-correo::-webkit-scrollbar-thumb:hover,
 #gc-visor-cuerpo-scroll::-webkit-scrollbar-thumb:hover {
     background-color: #9aa0a6;
     background-clip: content-box;

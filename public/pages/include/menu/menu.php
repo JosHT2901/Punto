@@ -1,5 +1,6 @@
 <?php
-// Asegurar que la sesión esté iniciada
+require_once dirname(__DIR__,2) . '/../../src/config/bootstrap.php';
+require_once dirname(__DIR__,2) . '/../../src/controllers/php/auth/check_permiso.php';
 if (session_status() === PHP_SESSION_NONE && !headers_sent()) {
     session_start();
 }
@@ -15,6 +16,9 @@ if (!empty($imagenUsuarioNavbar) && strpos($imagenUsuarioNavbar, 'default') === 
         $imagenUsuarioNavbar = '../../uploads/usuarios/default.png';
     }
 }
+$pdo = Conexion();
+$permiso_correo=!TienePermiso($pdo, 'ver_correo')
+
 ?>
 
 <style>
@@ -62,35 +66,52 @@ if (!empty($imagenUsuarioNavbar) && strpos($imagenUsuarioNavbar, 'default') === 
 
     <!-- 3. Acciones de Usuario y Notificaciones -->
     <div class="flex items-center gap-1 shrink-0">
-        <!-- Correo con Badge -->
-        <a class="btn w-40 h-40 btn-ghost rounded-md flex-center position-relative cursor-pointer" title="Correos">
+    <?php
+    if (session_status() === PHP_SESSION_NONE) {
+        @session_start();
+    }
+
+    $permisosSesion = $_SESSION['permisos'] ?? [];
+    $permiso_correo = true;
+
+    if (function_exists('Tiene_Permiso')) {
+        $permiso_correo = (bool) Tiene_Permiso('ver_correo');
+    } elseif (is_array($permisosSesion) && !empty($permisosSesion)) {
+        $permiso_correo = in_array('ver_correo', $permisosSesion, true)
+            || in_array('correo.ver', $permisosSesion, true);
+    }
+
+    if ($permiso_correo):
+    ?>
+        <a class="btn w-40 h-40 btn-ghost rounded-md flex-center position-relative cursor-pointer" title="Correos" href="correo.php">
             <i class="fs-8 vf-ic_fluent_mail_24_filled"></i>
             <span id="badge-mail-main"
-                class="position-absolute top-0 right-0 bg-danger text-white fw-bold rounded-full flex-center w-18 h-18 fs-0 border-white"
+                class="position-absolute h-20 w-20 top-0 right-0 bg-danger text-white fw-bold rounded-full flex-center w-18 h-18 fs-0 border-white"
                 style="display:none; transform: translate(0%, -5%);">
             </span>
         </a>
+    <?php endif; ?>
 
-        <!-- Alertas con Badge -->
-        <a class="btn w-40 h-40 btn-ghost rounded-md flex-center position-relative cursor-pointer" id="nuevo-usuario-boton-generar-usuario" title="Alertas">
-            <i class="fs-8 vf-ic_fluent_alert_24_filled"></i>
-            <span id="badge-mensajes-main"
-                class="position-absolute top-0 right-0 bg-danger text-white fw-bold rounded-full flex-center w-18 h-18 fs-0 border-white"
-                style="display:none; transform: translate(0%, -5%);">
-                0
-            </span>
-        </a>
-        
-        <!-- Chat con Badge -->
-        <a class="btn w-40 h-40 btn-ghost rounded-md flex-center position-relative cursor-pointer" id="nuevo-usuario-boton-chat" title="Chat">
-            <i class="fs-8 vf-ic_fluent_chat_24_filled"></i>
-            <span id="badge-chat-main"
-                class="position-absolute top-0 right-0 bg-danger text-white fw-bold rounded-full flex-center w-18 h-18 fs-0 border-white"
-                style="display:none; transform: translate(0%, -5%);">
-                0
-            </span>
-        </a>
-    </div>
+    <!-- Alertas con Badge -->
+    <a class="btn w-40 h-40 btn-ghost rounded-md flex-center position-relative cursor-pointer" id="nuevo-usuario-boton-generar-usuario" title="Alertas">
+        <i class="fs-8 vf-ic_fluent_alert_24_filled"></i>
+        <span id="badge-mensajes-main"
+            class="position-absolute top-0 right-0 bg-danger text-white fw-bold rounded-full flex-center w-18 h-18 fs-0 border-white"
+            style="display:none; transform: translate(0%, -5%);">
+            0
+        </span>
+    </a>
+
+    <!-- Chat con Badge -->
+    <a class="btn w-40 h-40 btn-ghost rounded-md flex-center position-relative cursor-pointer" id="nuevo-usuario-boton-chat" title="Chat">
+        <i class="fs-8 vf-ic_fluent_chat_24_filled"></i>
+        <span id="badge-chat-main"
+            class="position-absolute top-0 right-0 bg-danger text-white fw-bold rounded-full flex-center w-18 h-18 fs-0 border-white"
+            style="display:none; transform: translate(0%, -5%);">
+            0
+        </span>
+    </a>
+</div>
 
     <!-- 4. Avatar / Botón de Perfil de Usuario -->
     <div class="flex-center shrink-0 px-2">

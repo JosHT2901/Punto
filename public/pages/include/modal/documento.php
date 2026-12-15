@@ -10,7 +10,7 @@
                     -
                 </span>
             </div>
-            <span class="js-info-doc-nombre fs-3 fw-600 text-slate-900 d-block text-truncate" title="">-</span>
+            <span class="js-info-doc-nombre fs-3 fw-600 text-slate-900 d-block text-truncate word-break-all" title="">-</span>
         </div>
 
         <!-- Grid de Métricas (Tamaño y Tipo) -->
